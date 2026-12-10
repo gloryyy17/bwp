@@ -1,0 +1,435 @@
+{
+  "components": {
+    "schemas": {
+      "CauseStatus": {
+        "description": "Operational lifecycle states for a welfare cause.",
+        "enum": [
+          "ACTIVE",
+          "PAUSED",
+          "CLOSED"
+        ],
+        "title": "CauseStatus",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "KYCStatus": {
+        "description": "Lifecycle states for donor or organization KYC verification.",
+        "enum": [
+          "PENDING",
+          "SUBMITTED",
+          "APPROVED",
+          "REJECTED",
+          "CORRECTION_REQUIRED"
+        ],
+        "title": "KYCStatus",
+        "type": "string"
+      },
+      "MockCauseItem": {
+        "description": "Sample cause payload matching the M0 Cause contract.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "min_allocation_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Min Allocation Paise",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CauseStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "category",
+          "status",
+          "min_allocation_paise"
+        ],
+        "title": "MockCauseItem",
+        "type": "object"
+      },
+      "MockCauseListResponse": {
+        "description": "Mocked list of active welfare causes.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MockCauseItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mock": {
+            "default": true,
+            "title": "Mock",
+            "type": "boolean"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notice",
+          "items"
+        ],
+        "title": "MockCauseListResponse",
+        "type": "object"
+      },
+      "MockDonationPreviewRequest": {
+        "description": "Request payload for previewing a cause-allocated donation in integer paise.",
+        "properties": {
+          "amount_paise": {
+            "description": "Donation amount in integer paise",
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "currency": {
+            "default": "INR",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause_id",
+          "amount_paise"
+        ],
+        "title": "MockDonationPreviewRequest",
+        "type": "object"
+      },
+      "MockDonationPreviewResponse": {
+        "description": "Non-transactional mock preview response; creates no payment or ledger record.",
+        "properties": {
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "creates_ledger_entry": {
+            "default": false,
+            "title": "Creates Ledger Entry",
+            "type": "boolean"
+          },
+          "creates_verified_payment": {
+            "default": false,
+            "title": "Creates Verified Payment",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "mock": {
+            "default": true,
+            "title": "Mock",
+            "type": "boolean"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "simulated_provider": {
+            "default": "MOCK",
+            "title": "Simulated Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notice",
+          "cause_id",
+          "amount_paise",
+          "currency"
+        ],
+        "title": "MockDonationPreviewResponse",
+        "type": "object"
+      },
+      "MockKYCStatusResponse": {
+        "description": "Mocked KYC review status payload for frontend integration.",
+        "properties": {
+          "can_donate": {
+            "title": "Can Donate",
+            "type": "boolean"
+          },
+          "kyc_status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "mock": {
+            "default": true,
+            "title": "Mock",
+            "type": "boolean"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notice",
+          "kyc_status",
+          "can_donate"
+        ],
+        "title": "MockKYCStatusResponse",
+        "type": "object"
+      },
+      "MockStatusResponse": {
+        "description": "Indicates mock contract mode status and safety guarantees.",
+        "properties": {
+          "database_required_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Database Required Endpoints",
+            "type": "array"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "mock": {
+            "default": true,
+            "title": "Mock",
+            "type": "boolean"
+          },
+          "mocked_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mocked Endpoints",
+            "type": "array"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "environment",
+          "notice",
+          "mocked_endpoints",
+          "database_required_endpoints"
+        ],
+        "title": "MockStatusResponse",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Centralized API for the Buddhist Welfare Program (BWP) \u2014 referral-based, KYC-reviewed donation platform.",
+    "title": "Buddhist Welfare Program API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/mock/causes": {
+      "get": {
+        "description": "Return deterministic sample causes without touching the database.",
+        "operationId": "list_mock_causes_api_v1_mock_causes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockCauseListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Mock cause catalog for contract integration",
+        "tags": [
+          "Contract Mock"
+        ]
+      }
+    },
+    "/api/v1/mock/donations/preview": {
+      "post": {
+        "description": "Validate donation shape and return a clearly labeled non-transactional preview.",
+        "operationId": "preview_mock_donation_api_v1_mock_donations_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockDonationPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockDonationPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview donation payload without payment or ledger side effects",
+        "tags": [
+          "Contract Mock"
+        ]
+      }
+    },
+    "/api/v1/mock/kyc/status": {
+      "get": {
+        "description": "Return a labeled sample KYC status payload without creating DB records.",
+        "operationId": "get_mock_kyc_status_api_v1_mock_kyc_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockKYCStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Mock KYC status payload for client state testing",
+        "tags": [
+          "Contract Mock"
+        ]
+      }
+    },
+    "/api/v1/mock/status": {
+      "get": {
+        "description": "Return mock mode status and list mocked vs database-backed endpoints.",
+        "operationId": "get_mock_status_api_v1_mock_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Inspect active mock contract status",
+        "tags": [
+          "Contract Mock"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Verify API readiness and PostgreSQL connectivity via SELECT 1.",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Check Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Service and database health check",
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  }
+}

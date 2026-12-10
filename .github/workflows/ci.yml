@@ -1,0 +1,83 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bwp_test_user
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || 'bwp_ci_test_password' }}
+          POSTGRES_DB: bwp_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      ENVIRONMENT: testing
+      DATABASE_URL: postgresql+psycopg://bwp_test_user:${{ secrets.CI_POSTGRES_PASSWORD || 'bwp_ci_test_password' }}@localhost:5432/bwp_test_db
+      SECRET_KEY: ci-ephemeral-test-secret-key-at-least-32-chars
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+      REFRESH_TOKEN_EXPIRE_DAYS: "30"
+      PAYMENT_WEBHOOK_SECRET: ci-ephemeral-webhook-secret-at-least-32-chars
+      ALLOWED_ORIGINS: http://localhost:3000
+      MOCK_MODE: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Wait for PostgreSQL readiness
+        run: |
+          python -c "
+          import os, time, psycopg
+          url = os.environ['DATABASE_URL'].replace('postgresql+psycopg://', 'postgresql://')
+          for attempt in range(30):
+              try:
+                  with psycopg.connect(url) as conn:
+                      conn.execute('SELECT 1')
+                  print('PostgreSQL is ready')
+                  break
+              except Exception as exc:
+                  time.sleep(1)
+          else:
+              raise RuntimeError(f'PostgreSQL did not become ready: {exc}')
+          "
+
+      - name: Run Ruff lint
+        run: ruff check .
+
+      - name: Run Ruff format check
+        run: ruff format --check .
+
+      - name: Apply Alembic migrations
+        run: alembic upgrade head
+
+      - name: Run Pytest
+        run: pytest -v
