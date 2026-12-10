@@ -1,0 +1,52 @@
+name: Flutter Donor App CI & APK
+
+on:
+  push:
+    branches: [main, master, gayatri]
+    paths:
+      - "bwp_donor_app/**"
+  pull_request:
+    branches: [main, master, gayatri]
+    paths:
+      - "bwp_donor_app/**"
+
+jobs:
+  verify-and-build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bwp_donor_app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis
+        run: flutter analyze
+
+      - name: Run unit and widget tests
+        run: flutter test
+
+      - name: Build Android release APK
+        run: >-
+          flutter build apk --release
+          --dart-define=BWP_API_BASE_URL=https://api.bwp.example.org
+          --dart-define=BWP_MOCK_MODE=false
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bwp-donor-release-apk
+          path: bwp_donor_app/build/app/outputs/flutter-apk/app-release.apk

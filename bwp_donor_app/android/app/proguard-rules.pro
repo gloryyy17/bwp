@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class org.bwp.donor.** { *; }
+-dontwarn javax.annotation.**
