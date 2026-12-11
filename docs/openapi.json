@@ -1,6 +1,249 @@
 {
   "components": {
     "schemas": {
+      "AccountStatus": {
+        "description": "Account operational status.",
+        "enum": [
+          "ACTIVE",
+          "SUSPENDED"
+        ],
+        "title": "AccountStatus",
+        "type": "string"
+      },
+      "AssignRoleRequest": {
+        "description": "Admin payload to assign a role to a user.",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/RoleName"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "AssignRoleRequest",
+        "type": "object"
+      },
+      "AuditEventRead": {
+        "description": "Serialized audit event record.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          }
+        },
+        "required": [
+          "id",
+          "actor_user_id",
+          "entity_type",
+          "entity_id",
+          "action",
+          "old_values",
+          "new_values",
+          "ip_address",
+          "user_agent",
+          "created_at"
+        ],
+        "title": "AuditEventRead",
+        "type": "object"
+      },
+      "CauseCreateRequest": {
+        "description": "Payload to create a welfare cause.",
+        "properties": {
+          "category": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 10000,
+            "minLength": 10,
+            "title": "Description",
+            "type": "string"
+          },
+          "min_allocation_paise": {
+            "default": 100,
+            "exclusiveMinimum": 0.0,
+            "title": "Min Allocation Paise",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "category"
+        ],
+        "title": "CauseCreateRequest",
+        "type": "object"
+      },
+      "CauseDetailResponse": {
+        "description": "Detailed cause payload including status history and utilization reports.",
+        "properties": {
+          "cause": {
+            "$ref": "#/components/schemas/CauseRead"
+          },
+          "status_history": {
+            "items": {
+              "$ref": "#/components/schemas/CauseStatusHistoryRead"
+            },
+            "title": "Status History",
+            "type": "array"
+          },
+          "utilization_reports": {
+            "items": {
+              "$ref": "#/components/schemas/UtilizationReportRead"
+            },
+            "title": "Utilization Reports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cause",
+          "status_history",
+          "utilization_reports"
+        ],
+        "title": "CauseDetailResponse",
+        "type": "object"
+      },
+      "CauseRead": {
+        "description": "Serialized welfare cause.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "min_allocation_paise": {
+            "title": "Min Allocation Paise",
+            "type": "integer"
+          },
+          "organization_user_id": {
+            "format": "uuid",
+            "title": "Organization User Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CauseStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_user_id",
+          "title",
+          "description",
+          "category",
+          "status",
+          "min_allocation_paise",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CauseRead",
+        "type": "object"
+      },
       "CauseStatus": {
         "description": "Operational lifecycle states for a welfare cause.",
         "enum": [
@@ -9,6 +252,304 @@
           "CLOSED"
         ],
         "title": "CauseStatus",
+        "type": "string"
+      },
+      "CauseStatusHistoryRead": {
+        "description": "Serialized cause status transition record.",
+        "properties": {
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "changed_by": {
+            "format": "uuid",
+            "title": "Changed By",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "new_status": {
+            "$ref": "#/components/schemas/CauseStatus"
+          },
+          "previous_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CauseStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "required": [
+          "id",
+          "cause_id",
+          "previous_status",
+          "new_status",
+          "changed_by",
+          "remarks",
+          "created_at"
+        ],
+        "title": "CauseStatusHistoryRead",
+        "type": "object"
+      },
+      "CauseUpdateRequest": {
+        "description": "Partial update payload for a welfare cause.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "min_allocation_paise": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Allocation Paise"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CauseStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status_remarks": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Remarks"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CauseUpdateRequest",
+        "type": "object"
+      },
+      "DonationAllocationInput": {
+        "description": "Requested per-cause allocation in integer paise.",
+        "properties": {
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause_id",
+          "amount_paise"
+        ],
+        "title": "DonationAllocationInput",
+        "type": "object"
+      },
+      "DonationAllocationRead": {
+        "description": "Serialized cause allocation.",
+        "properties": {
+          "allocated_at": {
+            "format": "date-time",
+            "title": "Allocated At",
+            "type": "string"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "donation_intent_id": {
+            "format": "uuid",
+            "title": "Donation Intent Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "donation_intent_id",
+          "cause_id",
+          "amount_paise",
+          "allocated_at"
+        ],
+        "title": "DonationAllocationRead",
+        "type": "object"
+      },
+      "DonationIntentCreateRequest": {
+        "description": "Idempotent donation intent creation payload.",
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/DonationAllocationInput"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "currency": {
+            "default": "INR",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "allocations"
+        ],
+        "title": "DonationIntentCreateRequest",
+        "type": "object"
+      },
+      "DonationIntentRead": {
+        "description": "Serialized donation intent with its cause allocations.",
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/DonationAllocationRead"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DonationIntentStatus"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "idempotency_key",
+          "amount_paise",
+          "currency",
+          "status",
+          "created_at"
+        ],
+        "title": "DonationIntentRead",
+        "type": "object"
+      },
+      "DonationIntentStatus": {
+        "description": "Lifecycle states of a donor's donation intent.",
+        "enum": [
+          "CREATED",
+          "PENDING_PAYMENT",
+          "PAID",
+          "FAILED",
+          "CANCELLED",
+          "REFUNDED"
+        ],
+        "title": "DonationIntentStatus",
         "type": "string"
       },
       "HTTPValidationError": {
@@ -24,6 +565,121 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "KYCDocumentType": {
+        "description": "Supported KYC document classifications.",
+        "enum": [
+          "PAN",
+          "AADHAAR_MASKED",
+          "PASSPORT",
+          "VOTER_ID",
+          "DRIVING_LICENSE",
+          "TRUST_REGISTRATION",
+          "OTHER"
+        ],
+        "title": "KYCDocumentType",
+        "type": "string"
+      },
+      "KYCReviewAction": {
+        "description": "Reviewer decisions recorded against a KYC submission.",
+        "enum": [
+          "APPROVE",
+          "REJECT",
+          "REQUEST_CORRECTION"
+        ],
+        "title": "KYCReviewAction",
+        "type": "string"
+      },
+      "KYCReviewDecisionRequest": {
+        "description": "Reviewer decision payload for a KYC submission.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/KYCReviewAction"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "KYCReviewDecisionRequest",
+        "type": "object"
+      },
+      "KYCReviewDecisionResponse": {
+        "description": "Updated KYC submission and recorded review event.",
+        "properties": {
+          "review_event": {
+            "$ref": "#/components/schemas/KYCReviewEventRead"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/KYCSubmissionRead"
+          }
+        },
+        "required": [
+          "submission",
+          "review_event"
+        ],
+        "title": "KYCReviewDecisionResponse",
+        "type": "object"
+      },
+      "KYCReviewEventRead": {
+        "description": "Serialized KYC review decision event.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/KYCReviewAction"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "reviewer_user_id": {
+            "format": "uuid",
+            "title": "Reviewer User Id",
+            "type": "string"
+          },
+          "submission_id": {
+            "format": "uuid",
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "submission_id",
+          "reviewer_user_id",
+          "action",
+          "remarks",
+          "created_at"
+        ],
+        "title": "KYCReviewEventRead",
+        "type": "object"
+      },
       "KYCStatus": {
         "description": "Lifecycle states for donor or organization KYC verification.",
         "enum": [
@@ -35,6 +691,303 @@
         ],
         "title": "KYCStatus",
         "type": "string"
+      },
+      "KYCStatusResponse": {
+        "description": "Current user's KYC status, latest submission, and review trail.",
+        "properties": {
+          "kyc_status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "review_events": {
+            "items": {
+              "$ref": "#/components/schemas/KYCReviewEventRead"
+            },
+            "title": "Review Events",
+            "type": "array"
+          },
+          "submissions": {
+            "items": {
+              "$ref": "#/components/schemas/KYCSubmissionRead"
+            },
+            "title": "Submissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kyc_status",
+          "submissions",
+          "review_events"
+        ],
+        "title": "KYCStatusResponse",
+        "type": "object"
+      },
+      "KYCSubmissionCreate": {
+        "description": "Payload for submitting a KYC document storage reference.",
+        "properties": {
+          "document_reference": {
+            "maxLength": 512,
+            "minLength": 4,
+            "title": "Document Reference",
+            "type": "string"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/KYCDocumentType"
+          }
+        },
+        "required": [
+          "document_type",
+          "document_reference"
+        ],
+        "title": "KYCSubmissionCreate",
+        "type": "object"
+      },
+      "KYCSubmissionRead": {
+        "description": "Serialized KYC submission record.",
+        "properties": {
+          "document_reference": {
+            "title": "Document Reference",
+            "type": "string"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/KYCDocumentType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "document_type",
+          "document_reference",
+          "status",
+          "submitted_at",
+          "reviewed_at"
+        ],
+        "title": "KYCSubmissionRead",
+        "type": "object"
+      },
+      "LedgerAdjustmentCreateRequest": {
+        "description": "Admin payload to append an ADJUSTMENT ledger entry with mandatory reason.",
+        "properties": {
+          "adjustment_reason": {
+            "maxLength": 2000,
+            "minLength": 5,
+            "title": "Adjustment Reason",
+            "type": "string"
+          },
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "donation_intent_id": {
+            "format": "uuid",
+            "title": "Donation Intent Id",
+            "type": "string"
+          },
+          "payment_attempt_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Attempt Id"
+          },
+          "reference": {
+            "maxLength": 255,
+            "minLength": 4,
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "donation_intent_id",
+          "amount_paise",
+          "reference",
+          "adjustment_reason"
+        ],
+        "title": "LedgerAdjustmentCreateRequest",
+        "type": "object"
+      },
+      "LedgerEntryRead": {
+        "description": "Serialized append-only ledger entry.",
+        "properties": {
+          "adjustment_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Reason"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "donation_intent_id": {
+            "format": "uuid",
+            "title": "Donation Intent Id",
+            "type": "string"
+          },
+          "entry_type": {
+            "$ref": "#/components/schemas/LedgerEntryType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "original_entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Entry Id"
+          },
+          "payment_attempt_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Attempt Id"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "donation_intent_id",
+          "payment_attempt_id",
+          "original_entry_id",
+          "entry_type",
+          "amount_paise",
+          "reference",
+          "adjustment_reason",
+          "created_at"
+        ],
+        "title": "LedgerEntryRead",
+        "type": "object"
+      },
+      "LedgerEntryType": {
+        "description": "Valid accounting entry classifications in the append-only ledger.",
+        "enum": [
+          "CREDIT",
+          "REVERSAL",
+          "ADJUSTMENT"
+        ],
+        "title": "LedgerEntryType",
+        "type": "string"
+      },
+      "LoginRequest": {
+        "description": "Email + password login request.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "MandateFrequency": {
+        "description": "Supported recurring donation intervals.",
+        "enum": [
+          "WEEKLY",
+          "MONTHLY",
+          "QUARTERLY",
+          "YEARLY"
+        ],
+        "title": "MandateFrequency",
+        "type": "string"
+      },
+      "MandateStatus": {
+        "description": "Lifecycle states for recurring payment mandates.",
+        "enum": [
+          "CREATED",
+          "ACTIVE",
+          "PAUSED",
+          "CANCELLED",
+          "EXPIRED"
+        ],
+        "title": "MandateStatus",
+        "type": "string"
+      },
+      "MessageResponse": {
+        "description": "Generic confirmation message response.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "MessageResponse",
+        "type": "object"
       },
       "MockCauseItem": {
         "description": "Sample cause payload matching the M0 Cause contract.",
@@ -248,6 +1201,1102 @@
         "title": "MockStatusResponse",
         "type": "object"
       },
+      "OTPPurpose": {
+        "description": "Supported purposes for one-time password verifications.",
+        "enum": [
+          "EMAIL_VERIFICATION",
+          "PHONE_VERIFICATION",
+          "PASSWORD_RESET",
+          "LOGIN_MFA",
+          "DONATION_CONFIRMATION"
+        ],
+        "title": "OTPPurpose",
+        "type": "string"
+      },
+      "OTPRequestPayload": {
+        "description": "Request generation of a hashed OTP challenge.",
+        "properties": {
+          "destination": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Destination",
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/OTPPurpose"
+          }
+        },
+        "required": [
+          "destination",
+          "purpose"
+        ],
+        "title": "OTPRequestPayload",
+        "type": "object"
+      },
+      "OTPRequestResponse": {
+        "description": "Confirmation of OTP generation without exposing raw OTP in production.",
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "mock_otp_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mock Otp Preview"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/OTPPurpose"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "destination",
+          "purpose",
+          "expires_at"
+        ],
+        "title": "OTPRequestResponse",
+        "type": "object"
+      },
+      "OTPVerifyPayload": {
+        "description": "Payload to verify a previously issued OTP.",
+        "properties": {
+          "destination": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Destination",
+            "type": "string"
+          },
+          "otp_code": {
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^\\d{6}$",
+            "title": "Otp Code",
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/OTPPurpose"
+          }
+        },
+        "required": [
+          "destination",
+          "purpose",
+          "otp_code"
+        ],
+        "title": "OTPVerifyPayload",
+        "type": "object"
+      },
+      "OTPVerifyResponse": {
+        "description": "Result of successful OTP verification.",
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/OTPPurpose"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "title": "Verified At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verified",
+          "challenge_id",
+          "purpose",
+          "verified_at"
+        ],
+        "title": "OTPVerifyResponse",
+        "type": "object"
+      },
+      "PaymentAttemptCreateRequest": {
+        "description": "Initiate a payment attempt for an open donation intent.",
+        "properties": {
+          "donation_intent_id": {
+            "format": "uuid",
+            "title": "Donation Intent Id",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          }
+        },
+        "required": [
+          "donation_intent_id",
+          "provider"
+        ],
+        "title": "PaymentAttemptCreateRequest",
+        "type": "object"
+      },
+      "PaymentAttemptRead": {
+        "description": "Serialized payment attempt record.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "donation_intent_id": {
+            "format": "uuid",
+            "title": "Donation Intent Id",
+            "type": "string"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          },
+          "provider_order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Order Id"
+          },
+          "provider_payment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Payment Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentAttemptStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "donation_intent_id",
+          "provider",
+          "provider_order_id",
+          "provider_payment_id",
+          "amount_paise",
+          "status",
+          "failure_reason",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PaymentAttemptRead",
+        "type": "object"
+      },
+      "PaymentAttemptStatus": {
+        "description": "Lifecycle states of an individual gateway payment attempt.",
+        "enum": [
+          "INITIATED",
+          "PENDING",
+          "SUCCEEDED",
+          "FAILED",
+          "EXPIRED",
+          "REFUNDED"
+        ],
+        "title": "PaymentAttemptStatus",
+        "type": "string"
+      },
+      "PaymentProvider": {
+        "description": "Supported payment gateway providers.",
+        "enum": [
+          "RAZORPAY",
+          "STRIPE",
+          "CASHFREE",
+          "PAYU",
+          "MOCK"
+        ],
+        "title": "PaymentProvider",
+        "type": "string"
+      },
+      "ProviderSettlementCreateRequest": {
+        "description": "Payload to record a payment provider batch settlement.",
+        "properties": {
+          "fees_paise": {
+            "minimum": 0.0,
+            "title": "Fees Paise",
+            "type": "integer"
+          },
+          "gross_amount_paise": {
+            "minimum": 0.0,
+            "title": "Gross Amount Paise",
+            "type": "integer"
+          },
+          "net_amount_paise": {
+            "minimum": 0.0,
+            "title": "Net Amount Paise",
+            "type": "integer"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          },
+          "settlement_date": {
+            "format": "date",
+            "title": "Settlement Date",
+            "type": "string"
+          },
+          "settlement_reference": {
+            "maxLength": 128,
+            "minLength": 4,
+            "title": "Settlement Reference",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SettlementStatus",
+            "default": "SETTLED"
+          }
+        },
+        "required": [
+          "provider",
+          "settlement_reference",
+          "gross_amount_paise",
+          "fees_paise",
+          "net_amount_paise",
+          "settlement_date"
+        ],
+        "title": "ProviderSettlementCreateRequest",
+        "type": "object"
+      },
+      "ProviderSettlementRead": {
+        "description": "Serialized provider settlement batch.",
+        "properties": {
+          "fees_paise": {
+            "title": "Fees Paise",
+            "type": "integer"
+          },
+          "gross_amount_paise": {
+            "title": "Gross Amount Paise",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "net_amount_paise": {
+            "title": "Net Amount Paise",
+            "type": "integer"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          },
+          "settlement_date": {
+            "format": "date",
+            "title": "Settlement Date",
+            "type": "string"
+          },
+          "settlement_reference": {
+            "title": "Settlement Reference",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SettlementStatus"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "settlement_reference",
+          "gross_amount_paise",
+          "fees_paise",
+          "net_amount_paise",
+          "settlement_date",
+          "status"
+        ],
+        "title": "ProviderSettlementRead",
+        "type": "object"
+      },
+      "ReconciliationCreateRequest": {
+        "description": "Payload to reconcile a payment attempt against a provider settlement.",
+        "properties": {
+          "actual_amount_paise": {
+            "minimum": 0.0,
+            "title": "Actual Amount Paise",
+            "type": "integer"
+          },
+          "expected_amount_paise": {
+            "minimum": 0.0,
+            "title": "Expected Amount Paise",
+            "type": "integer"
+          },
+          "payment_attempt_id": {
+            "format": "uuid",
+            "title": "Payment Attempt Id",
+            "type": "string"
+          },
+          "provider_settlement_id": {
+            "format": "uuid",
+            "title": "Provider Settlement Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider_settlement_id",
+          "payment_attempt_id",
+          "expected_amount_paise",
+          "actual_amount_paise"
+        ],
+        "title": "ReconciliationCreateRequest",
+        "type": "object"
+      },
+      "ReconciliationRecordRead": {
+        "description": "Serialized reconciliation record.",
+        "properties": {
+          "actual_amount_paise": {
+            "title": "Actual Amount Paise",
+            "type": "integer"
+          },
+          "difference_paise": {
+            "title": "Difference Paise",
+            "type": "integer"
+          },
+          "expected_amount_paise": {
+            "title": "Expected Amount Paise",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "payment_attempt_id": {
+            "format": "uuid",
+            "title": "Payment Attempt Id",
+            "type": "string"
+          },
+          "provider_settlement_id": {
+            "format": "uuid",
+            "title": "Provider Settlement Id",
+            "type": "string"
+          },
+          "reconciled_at": {
+            "format": "date-time",
+            "title": "Reconciled At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReconciliationStatus"
+          }
+        },
+        "required": [
+          "id",
+          "provider_settlement_id",
+          "payment_attempt_id",
+          "expected_amount_paise",
+          "actual_amount_paise",
+          "difference_paise",
+          "status",
+          "reconciled_at"
+        ],
+        "title": "ReconciliationRecordRead",
+        "type": "object"
+      },
+      "ReconciliationStatus": {
+        "description": "Outcome of reconciling a payment attempt against a provider settlement.",
+        "enum": [
+          "MATCHED",
+          "MISMATCHED",
+          "RESOLVED"
+        ],
+        "title": "ReconciliationStatus",
+        "type": "string"
+      },
+      "RecurringMandateCreateRequest": {
+        "description": "Payload to create a recurring donation mandate.",
+        "properties": {
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/MandateFrequency"
+          },
+          "next_charge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Charge At"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          }
+        },
+        "required": [
+          "provider",
+          "amount_paise",
+          "frequency"
+        ],
+        "title": "RecurringMandateCreateRequest",
+        "type": "object"
+      },
+      "RecurringMandateRead": {
+        "description": "Serialized recurring donation mandate.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/MandateFrequency"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "next_charge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Charge At"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PaymentProvider"
+          },
+          "provider_mandate_id": {
+            "title": "Provider Mandate Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MandateStatus"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "provider",
+          "provider_mandate_id",
+          "amount_paise",
+          "frequency",
+          "status",
+          "next_charge_at",
+          "created_at"
+        ],
+        "title": "RecurringMandateRead",
+        "type": "object"
+      },
+      "RecurringMandateStatusUpdateRequest": {
+        "description": "Payload to transition recurring mandate lifecycle status.",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "PAUSED",
+              "CANCELLED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "RecurringMandateStatusUpdateRequest",
+        "type": "object"
+      },
+      "ReferralCodeRead": {
+        "description": "Serialized referral code owned by a user.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "redemption_count": {
+            "default": 0,
+            "title": "Redemption Count",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "code",
+          "is_active",
+          "created_at"
+        ],
+        "title": "ReferralCodeRead",
+        "type": "object"
+      },
+      "ReferralCodeStatusUpdate": {
+        "description": "Toggle referral code active state.",
+        "properties": {
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_active"
+        ],
+        "title": "ReferralCodeStatusUpdate",
+        "type": "object"
+      },
+      "ReferralRedeemRequest": {
+        "description": "Payload to redeem an active referral code.",
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 4,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ReferralRedeemRequest",
+        "type": "object"
+      },
+      "ReferralRedemptionRead": {
+        "description": "Serialized referral redemption record.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "redeemed_at": {
+            "format": "date-time",
+            "title": "Redeemed At",
+            "type": "string"
+          },
+          "referral_code_id": {
+            "format": "uuid",
+            "title": "Referral Code Id",
+            "type": "string"
+          },
+          "referred_user_id": {
+            "format": "uuid",
+            "title": "Referred User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referral_code_id",
+          "referred_user_id",
+          "redeemed_at"
+        ],
+        "title": "ReferralRedemptionRead",
+        "type": "object"
+      },
+      "RefreshTokenRequest": {
+        "description": "Refresh token rotation or logout payload.",
+        "properties": {
+          "refresh_token": {
+            "maxLength": 512,
+            "minLength": 16,
+            "title": "Refresh Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ],
+        "title": "RefreshTokenRequest",
+        "type": "object"
+      },
+      "RefundCreateRequest": {
+        "description": "Admin payload to initiate and record a payment refund and ledger reversal.",
+        "properties": {
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "payment_attempt_id": {
+            "format": "uuid",
+            "title": "Payment Attempt Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 4,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_attempt_id",
+          "amount_paise",
+          "reason"
+        ],
+        "title": "RefundCreateRequest",
+        "type": "object"
+      },
+      "RefundRead": {
+        "description": "Serialized refund record.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "payment_attempt_id": {
+            "format": "uuid",
+            "title": "Payment Attempt Id",
+            "type": "string"
+          },
+          "provider_refund_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Refund Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RefundStatus"
+          }
+        },
+        "required": [
+          "id",
+          "payment_attempt_id",
+          "amount_paise",
+          "reason",
+          "status",
+          "provider_refund_id",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "RefundRead",
+        "type": "object"
+      },
+      "RefundStatus": {
+        "description": "Processing states of a payment refund.",
+        "enum": [
+          "REQUESTED",
+          "PROCESSING",
+          "SUCCEEDED",
+          "FAILED"
+        ],
+        "title": "RefundStatus",
+        "type": "string"
+      },
+      "RegisterRequest": {
+        "description": "User registration request payload.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 72,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "full_name",
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RoleName": {
+        "description": "Canonical platform RBAC roles.",
+        "enum": [
+          "DONOR",
+          "ORGANIZATION",
+          "KYC_REVIEWER",
+          "ADMIN",
+          "SUPER_ADMIN"
+        ],
+        "title": "RoleName",
+        "type": "string"
+      },
+      "SettlementStatus": {
+        "description": "Provider payout settlement states.",
+        "enum": [
+          "PENDING",
+          "SETTLED",
+          "FAILED"
+        ],
+        "title": "SettlementStatus",
+        "type": "string"
+      },
+      "TokenPairResponse": {
+        "description": "Access and refresh token bundle returned on login or refresh.",
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "refresh_token": {
+            "title": "Refresh Token",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in_seconds"
+        ],
+        "title": "TokenPairResponse",
+        "type": "object"
+      },
+      "UpdateAccountStatusRequest": {
+        "description": "Admin payload to activate or suspend a user account.",
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_status",
+          "reason"
+        ],
+        "title": "UpdateAccountStatusRequest",
+        "type": "object"
+      },
+      "UserRead": {
+        "description": "Public-safe representation of an authenticated user.",
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kyc_status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "email",
+          "phone",
+          "kyc_status",
+          "account_status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "UserRead",
+        "type": "object"
+      },
+      "UtilizationReportCreateRequest": {
+        "description": "Payload to submit a fund utilization report for a cause.",
+        "properties": {
+          "amount_spent_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Spent Paise",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 10000,
+            "minLength": 10,
+            "title": "Description",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "maxLength": 512,
+            "minLength": 4,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "report_title": {
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Report Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_title",
+          "description",
+          "amount_spent_paise",
+          "evidence_reference"
+        ],
+        "title": "UtilizationReportCreateRequest",
+        "type": "object"
+      },
+      "UtilizationReportRead": {
+        "description": "Serialized fund utilization report.",
+        "properties": {
+          "amount_spent_paise": {
+            "title": "Amount Spent Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "report_title": {
+            "title": "Report Title",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UtilizationReportStatus"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "cause_id",
+          "report_title",
+          "description",
+          "amount_spent_paise",
+          "evidence_reference",
+          "submitted_at",
+          "verified_at",
+          "status"
+        ],
+        "title": "UtilizationReportRead",
+        "type": "object"
+      },
+      "UtilizationReportStatus": {
+        "description": "Verification states for cause fund utilization reports.",
+        "enum": [
+          "SUBMITTED",
+          "VERIFIED",
+          "REJECTED"
+        ],
+        "title": "UtilizationReportStatus",
+        "type": "string"
+      },
+      "UtilizationReportVerifyRequest": {
+        "description": "Reviewer decision on a fund utilization report.",
+        "properties": {
+          "status": {
+            "enum": [
+              "VERIFIED",
+              "REJECTED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "UtilizationReportVerifyRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -287,6 +2336,60 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WebhookProcessResponse": {
+        "description": "Response returned after webhook signature verification and processing.",
+        "properties": {
+          "idempotent_replay": {
+            "default": false,
+            "title": "Idempotent Replay",
+            "type": "boolean"
+          },
+          "ledger_entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger Entry Id"
+          },
+          "payment_attempt_id": {
+            "format": "uuid",
+            "title": "Payment Attempt Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentAttemptStatus"
+          },
+          "verified_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Payment Id"
+          }
+        },
+        "required": [
+          "status",
+          "payment_attempt_id"
+        ],
+        "title": "WebhookProcessResponse",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -297,6 +2400,1258 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/audit-events": {
+      "get": {
+        "description": "Return audit events filtered by entity type, action, or actor.",
+        "operationId": "list_audit_events_api_v1_admin_audit_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor_user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEventRead"
+                  },
+                  "title": "Response List Audit Events Api V1 Admin Audit Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Query immutable security and financial audit events (Admin only)",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "description": "Verify email/password and return a JWT access token and rotating refresh token.",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Authenticate and issue access + refresh tokens",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "description": "Revoke the user's refresh token and audit the logout event.",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke the active refresh token",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "description": "Return the currently authenticated user and assigned RBAC roles.",
+        "operationId": "get_me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get authenticated user profile and roles",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/request": {
+      "post": {
+        "description": "Generate and persist a hashed 6-digit OTP challenge.",
+        "operationId": "request_otp_api_v1_auth_otp_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OTPRequestPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OTPRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue a hashed OTP verification challenge",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/verify": {
+      "post": {
+        "description": "Validate an active OTP code in constant time and mark it verified.",
+        "operationId": "verify_otp_api_v1_auth_otp_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OTPVerifyPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OTPVerifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify a one-time password challenge",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "description": "Rotate refresh token and revoke all sessions if token replay is detected.",
+        "operationId": "refresh_tokens_api_v1_auth_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate refresh token and issue new access token",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "description": "Create a user account with hashed password and default DONOR role.",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register a new platform user",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/users/{user_id}/roles": {
+      "post": {
+        "description": "Assign a platform role to a user and record an audit event.",
+        "operationId": "assign_role_api_v1_auth_users__user_id__roles_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Assign an RBAC role to a user (Admin only)",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/auth/users/{user_id}/status": {
+      "patch": {
+        "description": "Update a user's operational account status and log an audit trail.",
+        "operationId": "update_account_status_api_v1_auth_users__user_id__status_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate or suspend a user account (Admin only)",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
+    "/api/v1/causes": {
+      "get": {
+        "description": "List causes optionally filtered by status or category.",
+        "operationId": "get_causes_api_v1_causes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status_filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CauseStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Filter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CauseRead"
+                  },
+                  "title": "Response Get Causes Api V1 Causes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List welfare causes",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      },
+      "post": {
+        "description": "Create an active cause and record initial status history.",
+        "operationId": "create_welfare_cause_api_v1_causes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CauseCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CauseRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a new welfare cause (Organization / Admin)",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/causes/utilization-reports/{report_id}/verify": {
+      "post": {
+        "description": "Finalize verification status of a submitted utilization report.",
+        "operationId": "review_utilization_report_api_v1_causes_utilization_reports__report_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UtilizationReportVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtilizationReportRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify or reject a utilization report (Reviewer / Admin)",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/causes/{cause_id}": {
+      "get": {
+        "description": "Fetch full details for a single cause.",
+        "operationId": "get_cause_api_v1_causes__cause_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cause_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cause Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CauseDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get cause details, status history, and utilization reports",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      },
+      "patch": {
+        "description": "Update a cause (owning organization or ADMIN/SUPER_ADMIN).",
+        "operationId": "patch_cause_api_v1_causes__cause_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cause_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cause Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CauseUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CauseRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update cause metadata or transition cause status",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/causes/{cause_id}/utilization-reports": {
+      "post": {
+        "description": "Submit a fund utilization report with evidence reference.",
+        "operationId": "create_utilization_report_api_v1_causes__cause_id__utilization_reports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cause_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cause Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UtilizationReportCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtilizationReportRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit a fund utilization report for a cause",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/donations/intents": {
+      "get": {
+        "description": "List donation intents belonging to the caller (or all for admins).",
+        "operationId": "list_intents_api_v1_donations_intents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DonationIntentRead"
+                  },
+                  "title": "Response List Intents Api V1 Donations Intents Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List donation intents",
+        "tags": [
+          "Donations"
+        ]
+      },
+      "post": {
+        "description": "Create a donation intent and allocate amounts to active causes in integer paise.",
+        "operationId": "create_intent_api_v1_donations_intents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DonationIntentCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonationIntentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create an idempotent, cause-allocated donation intent (KYC approved required)",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/v1/donations/intents/{intent_id}": {
+      "get": {
+        "description": "Fetch a single donation intent and its allocations.",
+        "operationId": "get_intent_api_v1_donations_intents__intent_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Intent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonationIntentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get donation intent details",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/v1/kyc/queue": {
+      "get": {
+        "description": "Return KYC submissions filtered by status for reviewer workflow.",
+        "operationId": "get_kyc_review_queue_api_v1_kyc_queue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status_filter",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/KYCStatus",
+              "default": "SUBMITTED"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KYCSubmissionRead"
+                  },
+                  "title": "Response Get Kyc Review Queue Api V1 Kyc Queue Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List KYC submissions awaiting review (Reviewer / Admin only)",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/api/v1/kyc/status": {
+      "get": {
+        "description": "Return caller's KYC status, submissions, and review events.",
+        "operationId": "get_my_kyc_status_api_v1_kyc_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KYCStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get authenticated user's KYC status and submission history",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/api/v1/kyc/submissions": {
+      "post": {
+        "description": "Submit a private KYC document reference and mark status as SUBMITTED.",
+        "operationId": "create_kyc_submission_api_v1_kyc_submissions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KYCSubmissionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KYCSubmissionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit a KYC document reference for verification",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/api/v1/kyc/submissions/{submission_id}/review": {
+      "post": {
+        "description": "Record a reviewer decision, update user KYC status, and log audit trail.",
+        "operationId": "decide_kyc_submission_api_v1_kyc_submissions__submission_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KYCReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KYCReviewDecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve, reject, or request correction on a KYC submission",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
     "/api/v1/mock/causes": {
       "get": {
         "description": "Return deterministic sample causes without touching the database.",
@@ -402,6 +3757,860 @@
         "summary": "Inspect active mock contract status",
         "tags": [
           "Contract Mock"
+        ]
+      }
+    },
+    "/api/v1/payments/attempts": {
+      "post": {
+        "description": "Create a PaymentAttempt order without moving money directly.",
+        "operationId": "initiate_payment_attempt_api_v1_payments_attempts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAttemptCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttemptRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a gateway payment attempt for a donation intent",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/ledger": {
+      "get": {
+        "description": "Read immutable ledger entries (append-only; no update or delete endpoints exist).",
+        "operationId": "read_ledger_api_v1_payments_ledger_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "donation_intent_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Donation Intent Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entry_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LedgerEntryType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entry Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LedgerEntryRead"
+                  },
+                  "title": "Response Read Ledger Api V1 Payments Ledger Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read append-only financial ledger entries (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/ledger/adjustments": {
+      "post": {
+        "description": "Append an ADJUSTMENT entry with a mandatory reason.",
+        "operationId": "create_ledger_adjustment_api_v1_payments_ledger_adjustments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LedgerAdjustmentCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEntryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Append a documented ADJUSTMENT entry to the ledger (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/mandates": {
+      "get": {
+        "description": "List recurring mandates belonging to the caller (or all for admins).",
+        "operationId": "list_mandates_api_v1_payments_mandates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringMandateRead"
+                  },
+                  "title": "Response List Mandates Api V1 Payments Mandates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List recurring donation mandates",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      },
+      "post": {
+        "description": "Create a recurring donation mandate for the authenticated donor.",
+        "operationId": "create_mandate_api_v1_payments_mandates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringMandateCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringMandateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a recurring donation mandate (KYC approved required)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/mandates/{mandate_id}": {
+      "patch": {
+        "description": "Update recurring mandate operational status.",
+        "operationId": "patch_mandate_status_api_v1_payments_mandates__mandate_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mandate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mandate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringMandateStatusUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringMandateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate, pause, or cancel a recurring donation mandate",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/reconciliations": {
+      "get": {
+        "description": "List reconciliation results.",
+        "operationId": "list_reconciliations_api_v1_payments_reconciliations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReconciliationRecordRead"
+                  },
+                  "title": "Response List Reconciliations Api V1 Payments Reconciliations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List reconciliation records (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      },
+      "post": {
+        "description": "Record payment reconciliation difference and status.",
+        "operationId": "reconcile_payment_api_v1_payments_reconciliations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconciliationCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationRecordRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reconcile a payment attempt against a settlement batch (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/refunds": {
+      "post": {
+        "description": "Record a refund against a verified payment and append a ledger reversal.",
+        "operationId": "issue_refund_api_v1_payments_refunds_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Process a payment refund and post REVERSAL ledger entry (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/settlements": {
+      "get": {
+        "description": "List recorded provider settlements.",
+        "operationId": "list_settlements_api_v1_payments_settlements_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderSettlementRead"
+                  },
+                  "title": "Response List Settlements Api V1 Payments Settlements Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List provider settlement batches (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      },
+      "post": {
+        "description": "Create a provider settlement record validating gross - fees = net.",
+        "operationId": "record_settlement_api_v1_payments_settlements_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSettlementCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettlementRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record a provider settlement batch (Admin only)",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/webhooks/{provider}": {
+      "post": {
+        "description": "Verify webhook signature in constant time and idempotently credit ledger.",
+        "operationId": "handle_payment_webhook_api_v1_payments_webhooks__provider__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PaymentProvider"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Webhook-Signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookProcessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify HMAC-signed gateway webhook and post verified payment + ledger entry",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/referrals/codes": {
+      "post": {
+        "description": "Create a unique referral code owned by the caller.",
+        "operationId": "generate_referral_code_api_v1_referrals_codes_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate a new referral code for the authenticated user",
+        "tags": [
+          "Referrals"
+        ]
+      }
+    },
+    "/api/v1/referrals/codes/me": {
+      "get": {
+        "description": "Return caller's referral codes with redemption counts.",
+        "operationId": "list_my_referral_codes_api_v1_referrals_codes_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReferralCodeRead"
+                  },
+                  "title": "Response List My Referral Codes Api V1 Referrals Codes Me Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List referral codes belonging to the authenticated user",
+        "tags": [
+          "Referrals"
+        ]
+      }
+    },
+    "/api/v1/referrals/codes/{code_id}": {
+      "patch": {
+        "description": "Toggle referral code active flag (owner or ADMIN/SUPER_ADMIN).",
+        "operationId": "patch_referral_code_status_api_v1_referrals_codes__code_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Code Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCodeStatusUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate or deactivate a referral code",
+        "tags": [
+          "Referrals"
+        ]
+      }
+    },
+    "/api/v1/referrals/redeem": {
+      "post": {
+        "description": "Redeem an active referral code once per user (blocks self-referral).",
+        "operationId": "redeem_referral_api_v1_referrals_redeem_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralRedeemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralRedemptionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Redeem a referral code",
+        "tags": [
+          "Referrals"
         ]
       }
     },
