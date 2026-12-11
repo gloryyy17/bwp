@@ -81,3 +81,57 @@ jobs:
 
       - name: Run Pytest
         run: pytest -v
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install security scanners
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" bandit pip-audit
+
+      - name: Ruff security rules (S)
+        run: ruff check --select S .
+
+      - name: Bandit static security analysis
+        run: bandit -r app -ll
+
+      - name: Python dependency vulnerability audit
+        run: pip-audit --progress-spinner off
+
+  admin-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin-web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check and build
+        run: npm run build
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: NPM security audit
+        run: npm audit --audit-level=high

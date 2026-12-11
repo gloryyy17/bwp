@@ -16,7 +16,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.v1 import api_v1_router
 from app.core.config import settings
 from app.core.database import check_database_connectivity, get_db
+from app.core.logging import configure_pii_safe_logging
 
+configure_pii_safe_logging()
 logger = logging.getLogger("bwp.api")
 
 is_production = settings.ENVIRONMENT == "production"
@@ -56,12 +58,14 @@ async def request_context_middleware(
     elapsed_ms = (time.perf_counter() - started_at) * 1000.0
     response.headers["X-Request-ID"] = request_id
     logger.info(
-        "request_id=%s method=%s path=%s status=%s duration_ms=%.2f",
-        request_id,
-        request.method,
-        request.url.path,
-        response.status_code,
-        elapsed_ms,
+        "request_completed",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": round(elapsed_ms, 2),
+        },
     )
     return response
 

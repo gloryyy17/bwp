@@ -65,6 +65,8 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"]
     )
     MOCK_MODE: bool = False
+    # TODO-remove: dev-only auth stub flag for local M3/M4 testing before Person A's auth merges
+    DEV_AUTH_STUB_ENABLED: bool = False
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
@@ -96,6 +98,8 @@ class Settings(BaseSettings):
         if self.ENVIRONMENT == "production":
             if self.MOCK_MODE:
                 raise ValueError("MOCK_MODE cannot be enabled in production")
+            if self.DEV_AUTH_STUB_ENABLED:
+                raise ValueError("DEV_AUTH_STUB_ENABLED cannot be enabled in production")
 
             for field_name, secret in (
                 ("SECRET_KEY", self.SECRET_KEY.get_secret_value()),
