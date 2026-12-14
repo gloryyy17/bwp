@@ -11,11 +11,17 @@ dist/
 htmlcov/
 .venv/
 venv/
+*.db
+*.sqlite3
 
 # Environment & Secrets
 .env
 .env.*
 !.env*.example
+
+# Generated APKs
+*.apk
+*.aab
 
 # IDE
 .vscode/

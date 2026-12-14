@@ -3,7 +3,7 @@
 from collections.abc import Generator
 from typing import Any
 
-from sqlalchemy import MetaData, create_engine, text
+from sqlalchemy import MetaData, create_engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -38,6 +38,19 @@ engine = create_engine(
     settings.DATABASE_URL,
     **build_engine_kwargs(settings.DATABASE_URL),
 )
+
+if settings.DATABASE_URL.startswith("sqlite"):
+
+    @event.listens_for(engine, "connect")
+    def _configure_sqlite_connection(
+        dbapi_connection: object,
+        _connection_record: object,
+    ) -> None:
+        dbapi_connection.create_function("char_length", 1, len)  # type: ignore[attr-defined]
+        dbapi_connection.create_function("btrim", 1, str.strip)  # type: ignore[attr-defined]
+        cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 SessionLocal = sessionmaker(
     bind=engine,

@@ -65,6 +65,7 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"]
     )
     MOCK_MODE: bool = False
+    GOOGLE_CLIENT_ID: str | None = None
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
