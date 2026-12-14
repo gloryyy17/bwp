@@ -114,8 +114,10 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
         ? displayCollected - displayUtilized
         : 0;
 
+    final resolvedImage = controller.resolveMediaUrl(cause.imageUrl);
+
     return Scaffold(
-      appBar: AppBar(title: Text(cause.category)),
+      appBar: AppBar(title: Text(cause.categoryLabel ?? cause.category)),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
@@ -176,11 +178,25 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
           children: [
             // Campaign Hero Card
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (resolvedImage != null)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 200,
+                      child: Image.network(
+                        resolvedImage,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -237,6 +253,8 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                     ),
                   ],
                 ),
+              ),
+              ],
               ),
             ),
             const SizedBox(height: 14),

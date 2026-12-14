@@ -179,6 +179,8 @@ class _CauseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = context.watch<BwpAppController>();
+    final resolvedImage = controller.resolveMediaUrl(cause.imageUrl);
     final scheme = Theme.of(context).colorScheme;
     final progress = cause.targetPaise > 0
         ? (cause.collectedPaise / cause.targetPaise).clamp(0.0, 1.0)
@@ -190,100 +192,128 @@ class _CauseCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onOpenDetail,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    BwpStatusPill(
-                      label: cause.category,
-                      color: BwpColors.bodhiTeal,
-                    ),
-                    Text(
-                      'Min ${CurrencyFormatter.formatPaise(cause.minAllocationPaise)}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  cause.title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  cause.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                if (cause.targetPaise > 0) ...[
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 7,
-                      backgroundColor: scheme.surfaceContainerHighest,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (resolvedImage != null)
+                SizedBox(
+                  width: double.infinity,
+                  height: 164,
+                  child: Image.network(
+                    resolvedImage,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: BwpColors.sanghaMaroon.withValues(alpha: 0.12),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.temple_buddhist_rounded,
+                        size: 42,
+                        color: BwpColors.sanghaMaroon,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${CurrencyFormatter.formatCompactPaise(cause.collectedPaise)} raised',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        BwpStatusPill(
+                          label: cause.categoryLabel?.isNotEmpty == true
+                              ? cause.categoryLabel!
+                              : cause.category,
                           color: BwpColors.bodhiTeal,
                         ),
-                      ),
-                      Text(
-                        'Goal ${CurrencyFormatter.formatCompactPaise(cause.targetPaise)}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        Text(
+                          'Min ${CurrencyFormatter.formatPaise(cause.minAllocationPaise)}',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      cause.title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      cause.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    if (cause.targetPaise > 0 || cause.collectedPaise > 0) ...[
+                      const SizedBox(height: 12),
+                      if (cause.targetPaise > 0)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 7,
+                            backgroundColor: scheme.surfaceContainerHighest,
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '${CurrencyFormatter.formatCompactPaise(cause.collectedPaise)} raised',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: BwpColors.bodhiTeal,
+                            ),
+                          ),
+                          if (cause.targetPaise > 0)
+                            Text(
+                              'Goal ${CurrencyFormatter.formatCompactPaise(cause.targetPaise)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: cause.status == CauseStatus.active
-                            ? onToggleBasket
-                            : null,
-                        icon: Icon(
-                          inBasketPaise > 0
-                              ? Icons.check_circle_rounded
-                              : Icons.add_circle_outline_rounded,
-                          size: 18,
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: cause.status == CauseStatus.active
+                                ? onToggleBasket
+                                : null,
+                            icon: Icon(
+                              inBasketPaise > 0
+                                  ? Icons.check_circle_rounded
+                                  : Icons.add_circle_outline_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              inBasketPaise > 0
+                                  ? 'In Split (${CurrencyFormatter.formatPaise(inBasketPaise)})'
+                                  : 'Add to Split',
+                            ),
+                          ),
                         ),
-                        label: Text(
-                          inBasketPaise > 0
-                              ? 'In Split (${CurrencyFormatter.formatPaise(inBasketPaise)})'
-                              : 'Add to Split',
+                        const SizedBox(width: 10),
+                        FilledButton(
+                          onPressed: onOpenDetail,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(110, 48),
+                          ),
+                          child: const Text('Explore'),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    FilledButton(
-                      onPressed: onOpenDetail,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(110, 48),
-                      ),
-                      child: const Text('Explore'),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

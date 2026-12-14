@@ -6,11 +6,21 @@ from app.models.cause import (
     Cause,
     CauseStatus,
     CauseStatusHistory,
+    CauseTranslation,
+    ContentLocale,
+    ImpactExample,
+    ImpactExampleStatus,
     UtilizationReport,
     UtilizationReportStatus,
 )
 from app.models.donation import DonationAllocation, DonationIntent, DonationIntentStatus
-from app.models.kyc import KYCDocumentType, KYCReviewAction, KYCReviewEvent, KYCSubmission
+from app.models.kyc import (
+    KYCDocumentType,
+    KYCFieldConfig,
+    KYCReviewAction,
+    KYCReviewEvent,
+    KYCSubmission,
+)
 from app.models.ledger import LedgerEntry, LedgerEntryType
 from app.models.payment import (
     MandateFrequency,
@@ -36,10 +46,15 @@ __all__ = [
     "Cause",
     "CauseStatus",
     "CauseStatusHistory",
+    "CauseTranslation",
+    "ContentLocale",
     "DonationAllocation",
     "DonationIntent",
     "DonationIntentStatus",
+    "ImpactExample",
+    "ImpactExampleStatus",
     "KYCDocumentType",
+    "KYCFieldConfig",
     "KYCReviewAction",
     "KYCReviewEvent",
     "KYCStatus",

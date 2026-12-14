@@ -433,6 +433,8 @@ class WelfareCause {
     required this.updatedAt,
     this.organizationName,
     this.organizationLocation,
+    this.imageUrl,
+    this.categoryLabel,
     this.collectedPaise = 0,
     this.utilizedPaise = 0,
     this.targetPaise = 0,
@@ -450,6 +452,8 @@ class WelfareCause {
   // Optional enrichment fields for display / transparency estimates
   final String? organizationName;
   final String? organizationLocation;
+  final String? imageUrl;
+  final String? categoryLabel;
   final int collectedPaise;
   final int utilizedPaise;
   final int targetPaise;
@@ -471,12 +475,19 @@ class WelfareCause {
           DateTime.now(),
       updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
           DateTime.now(),
+      imageUrl: json['image_url']?.toString(),
+      categoryLabel: json['category_label']?.toString(),
+      collectedPaise: (json['total_collected_paise'] as num?)?.toInt() ?? 0,
+      utilizedPaise: (json['total_utilized_paise'] as num?)?.toInt() ?? 0,
+      targetPaise: (json['goal_paise'] as num?)?.toInt() ?? 0,
     );
   }
 
   WelfareCause copyWith({
     String? organizationName,
     String? organizationLocation,
+    String? imageUrl,
+    String? categoryLabel,
     int? collectedPaise,
     int? utilizedPaise,
     int? targetPaise,
@@ -493,6 +504,8 @@ class WelfareCause {
       updatedAt: updatedAt,
       organizationName: organizationName ?? this.organizationName,
       organizationLocation: organizationLocation ?? this.organizationLocation,
+      imageUrl: imageUrl ?? this.imageUrl,
+      categoryLabel: categoryLabel ?? this.categoryLabel,
       collectedPaise: collectedPaise ?? this.collectedPaise,
       utilizedPaise: utilizedPaise ?? this.utilizedPaise,
       targetPaise: targetPaise ?? this.targetPaise,
@@ -820,6 +833,8 @@ class CauseFundBreakdown {
     required this.collectedPaise,
     required this.utilizedPaise,
     required this.remainingPaise,
+    this.goalPaise = 0,
+    this.imageUrl,
   });
 
   final String causeId;
@@ -828,6 +843,8 @@ class CauseFundBreakdown {
   final int collectedPaise;
   final int utilizedPaise;
   final int remainingPaise;
+  final int goalPaise;
+  final String? imageUrl;
 
   factory CauseFundBreakdown.fromJson(Map<String, dynamic> json) {
     return CauseFundBreakdown(
@@ -837,6 +854,8 @@ class CauseFundBreakdown {
       collectedPaise: (json['collected_paise'] as num?)?.toInt() ?? 0,
       utilizedPaise: (json['utilized_paise'] as num?)?.toInt() ?? 0,
       remainingPaise: (json['remaining_paise'] as num?)?.toInt() ?? 0,
+      goalPaise: (json['goal_paise'] as num?)?.toInt() ?? 0,
+      imageUrl: json['image_url']?.toString(),
     );
   }
 }

@@ -374,24 +374,17 @@ class HomeDashboardScreen extends StatelessWidget {
                       child: Card(
                         child: ListTile(
                           contentPadding: const EdgeInsets.all(14),
-                          leading: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              Icons.favorite_outline_rounded,
-                              color: scheme.primary,
-                            ),
+                          leading: _CauseThumbnail(
+                            imageUrl: controller.resolveMediaUrl(cause.imageUrl),
+                            fallbackColor: scheme.primaryContainer,
+                            iconColor: scheme.primary,
                           ),
                           title: Text(
                             cause.title,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
-                            '${cause.category} • Min ${CurrencyFormatter.formatPaise(cause.minAllocationPaise)}',
+                            '${cause.categoryLabel?.isNotEmpty == true ? cause.categoryLabel! : cause.category} • ${CurrencyFormatter.formatCompactPaise(cause.collectedPaise)} / ${CurrencyFormatter.formatCompactPaise(cause.targetPaise > 0 ? cause.targetPaise : cause.minAllocationPaise)}',
                           ),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => Navigator.of(context).push(
@@ -408,6 +401,45 @@ class HomeDashboardScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CauseThumbnail extends StatelessWidget {
+  const _CauseThumbnail({
+    required this.imageUrl,
+    required this.fallbackColor,
+    required this.iconColor,
+  });
+
+  final String? imageUrl;
+  final Color fallbackColor;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl != null && imageUrl!.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.network(
+          imageUrl!,
+          width: 52,
+          height: 52,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _fallback(),
+        ),
+      );
+    }
+    return _fallback();
+  }
+
+  Widget _fallback() => Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: fallbackColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(Icons.favorite_outline_rounded, color: iconColor),
+      );
 }
 
 class _DashboardFundStat extends StatelessWidget {

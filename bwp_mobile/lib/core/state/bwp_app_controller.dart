@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,7 +13,7 @@ import '../services/dev_mock_bwp_repository.dart';
 import '../services/live_bwp_repository.dart';
 import '../storage/secure_storage.dart';
 
-class BwpAppController extends ChangeNotifier {
+class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
   BwpAppController({
     required this.config,
     required this.tokenStorage,
@@ -29,12 +31,18 @@ class BwpAppController extends ChangeNotifier {
       config: config,
     );
     _devMockRepo = DevMockBwpRepository();
+    if (_repositoryOverride == null) {
+      WidgetsBinding.instance.addObserver(this);
+    }
   }
 
   final AppConfig config;
   final SecureTokenStorage tokenStorage;
   final AndroidPlatformBridge platformBridge;
   final BwpRepository? _repositoryOverride;
+
+  Timer? _autoSyncTimer;
+  bool _isSyncInFlight = false;
 
   late final BwpApiClient _apiClient;
   late final LiveBwpRepository _liveRepo;
@@ -86,6 +94,16 @@ class BwpAppController extends ChangeNotifier {
   BwpLanguage get language => _language;
   String get activeApiUrl =>
       _customApiUrl.isNotEmpty ? _customApiUrl : config.apiBaseUrl;
+  String? resolveMediaUrl(String? rawUrl) {
+    final trimmed = rawUrl?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final base = activeApiUrl.replaceAll(RegExp(r'/+$'), '');
+    final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return '$base$path';
+  }
   String get activeUpiVpa =>
       _customUpiVpa.isNotEmpty ? _customUpiVpa : config.upiVpa;
 
@@ -181,8 +199,46 @@ class BwpAppController extends ChangeNotifier {
       }
     } finally {
       _isInitializing = false;
+      _startAutoSyncIfLive();
       notifyListeners();
     }
+  }
+
+  void _startAutoSyncIfLive() {
+    if (_repositoryOverride != null) return;
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => unawaited(_silentSync()),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_silentSync());
+    }
+  }
+
+  Future<void> _silentSync() async {
+    if (_isSyncInFlight || _isBusy || isDevMockActive) return;
+    _isSyncInFlight = true;
+    try {
+      await refreshAllData();
+    } catch (_) {
+      // Background sync silently ignores transient glitches.
+    } finally {
+      _isSyncInFlight = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoSyncTimer?.cancel();
+    if (_repositoryOverride == null) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    super.dispose();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -204,6 +260,9 @@ class BwpAppController extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('bwp_language', language.code);
+    if (_repositoryOverride == null) {
+      unawaited(_silentSync());
+    }
   }
 
   Future<void> setApiBaseUrl(String url) async {
@@ -357,7 +416,7 @@ class BwpAppController extends ChangeNotifier {
     _errorMessage = null;
     try {
       final results = await Future.wait<dynamic>([
-        repo.listCauses(),
+        repo.listCauses(locale: _language.code),
         repo.getTransparencySummary().then<TransparencySummary?>((v) => v).catchError((_) => null),
         if (_user != null) repo.getMe(),
         if (_user != null) repo.getKycOverview(),

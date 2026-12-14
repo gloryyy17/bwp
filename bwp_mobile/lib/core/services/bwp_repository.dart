@@ -65,6 +65,7 @@ abstract class BwpRepository {
   Future<List<WelfareCause>> listCauses({
     CauseStatus? statusFilter,
     String? category,
+    String? locale,
   });
   Future<CauseDetail> getCauseDetail(String causeId);
   Future<WelfareCause> createCause({

@@ -1,159 +1,218 @@
-"""Welfare causes and utilization report API endpoints."""
+"""Welfare cause endpoints: images, goals, translations, impact examples, and reports."""
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_request_context, get_user_roles, require_roles
+from app.api.deps import require_roles
 from app.core.database import get_db
-from app.models.cause import CauseStatus
+from app.models.cause import CauseStatus, ContentLocale
 from app.models.user import User
 from app.schemas.cause import (
     CauseCreateRequest,
     CauseDetailResponse,
     CauseRead,
-    CauseStatusHistoryRead,
+    CauseTranslationResponse,
+    CauseTranslationsUpdateRequest,
     CauseUpdateRequest,
+    ImpactExampleCreateRequest,
+    ImpactExampleResponse,
+    ImpactExampleReviewRequest,
     UtilizationReportCreateRequest,
     UtilizationReportRead,
     UtilizationReportVerifyRequest,
 )
-from app.services.audit import RequestContext
 from app.services.cause import (
     create_cause,
+    create_impact_example,
+    create_utilization_report,
     get_cause_detail,
     list_causes,
-    submit_utilization_report,
+    review_impact_example,
     update_cause,
+    upsert_cause_translations,
     verify_utilization_report,
 )
 
-router = APIRouter(prefix="/causes", tags=["Causes & Utilization"])
+router = APIRouter(prefix="/causes", tags=["Causes"])
+
+
+def _client_meta(request: Request) -> tuple[str | None, str | None]:
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("User-Agent")
+    return ip_address, user_agent
+
+
+@router.get("", response_model=list[CauseRead])
+def get_causes(
+    response: Response,
+    status_filter: CauseStatus | None = Query(default=None),
+    locale: ContentLocale = Query(default=ContentLocale.EN),
+    include_all: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> list[CauseRead]:
+    """List public welfare causes with live funds, images, goals, and localized translations."""
+    response.headers["Cache-Control"] = "no-store"
+    return list_causes(
+        db=db,
+        status_filter=status_filter,
+        locale=locale,
+        include_all=include_all,
+    )
+
+
+@router.post("", response_model=CauseRead, status_code=status.HTTP_201_CREATED)
+def create_cause_endpoint(
+    payload: CauseCreateRequest,
+    request: Request,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN", "ORGANIZATION")),
+    db: Session = Depends(get_db),
+) -> CauseRead:
+    """Create a welfare cause (Admin / Organization)."""
+    ip_address, user_agent = _client_meta(request)
+    return create_cause(
+        db=db, actor=actor, payload=payload, ip_address=ip_address, user_agent=user_agent
+    )
+
+
+@router.get("/{cause_id}", response_model=CauseDetailResponse)
+def get_cause_detail_endpoint(
+    cause_id: uuid.UUID,
+    response: Response,
+    locale: ContentLocale = Query(default=ContentLocale.EN),
+    db: Session = Depends(get_db),
+) -> CauseDetailResponse:
+    """Fetch cause details, live fund totals, status history, and utilization reports."""
+    response.headers["Cache-Control"] = "no-store"
+    return get_cause_detail(db=db, cause_id=cause_id, locale=locale)
+
+
+@router.patch("/{cause_id}", response_model=CauseRead)
+def update_cause_endpoint(
+    cause_id: uuid.UUID,
+    payload: CauseUpdateRequest,
+    request: Request,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN", "ORGANIZATION")),
+    db: Session = Depends(get_db),
+) -> CauseRead:
+    """Update cause details, image_url, goal_paise, or status."""
+    ip_address, user_agent = _client_meta(request)
+    return update_cause(
+        db=db,
+        cause_id=cause_id,
+        actor=actor,
+        payload=payload,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+
+
+@router.put("/{cause_id}/translations", response_model=list[CauseTranslationResponse])
+def upsert_translations_endpoint(
+    cause_id: uuid.UUID,
+    payload: CauseTranslationsUpdateRequest,
+    request: Request,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN")),
+    db: Session = Depends(get_db),
+) -> list[CauseTranslationResponse]:
+    """Upsert localized en/mr/hi translations for a cause."""
+    ip_address, user_agent = _client_meta(request)
+    return upsert_cause_translations(
+        db=db,
+        cause_id=cause_id,
+        actor=actor,
+        items=payload.translations,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
 
 
 @router.post(
-    "",
-    response_model=CauseRead,
+    "/{cause_id}/impact-examples",
+    response_model=ImpactExampleResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new welfare cause (Organization / Admin)",
 )
-def create_welfare_cause(
-    payload: CauseCreateRequest,
-    actor: User = Depends(require_roles("ORGANIZATION", "ADMIN", "SUPER_ADMIN")),
-    db: Session = Depends(get_db),
-    context: RequestContext = Depends(get_request_context),
-) -> CauseRead:
-    """Create an active cause and record initial status history."""
-    cause = create_cause(db, payload=payload, actor=actor, context=context)
-    return CauseRead.model_validate(cause)
-
-
-@router.get("", response_model=list[CauseRead], summary="List welfare causes")
-def get_causes(
-    status_filter: CauseStatus | None = Query(default=None),
-    category: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db),
-) -> list[CauseRead]:
-    """List causes optionally filtered by status or category."""
-    items = list_causes(
-        db,
-        status_filter=status_filter,
-        category=category,
-        limit=limit,
-        offset=offset,
-    )
-    return [CauseRead.model_validate(item) for item in items]
-
-
-@router.get(
-    "/{cause_id}",
-    response_model=CauseDetailResponse,
-    summary="Get cause details, status history, and utilization reports",
-)
-def get_cause(cause_id: uuid.UUID, db: Session = Depends(get_db)) -> CauseDetailResponse:
-    """Fetch full details for a single cause."""
-    cause, history, reports = get_cause_detail(db, cause_id=cause_id)
-    return CauseDetailResponse(
-        cause=CauseRead.model_validate(cause),
-        status_history=[CauseStatusHistoryRead.model_validate(item) for item in history],
-        utilization_reports=[UtilizationReportRead.model_validate(rep) for rep in reports],
-    )
-
-
-@router.patch(
-    "/{cause_id}",
-    response_model=CauseRead,
-    summary="Update cause metadata or transition cause status",
-)
-def patch_cause(
+def create_impact_example_endpoint(
     cause_id: uuid.UUID,
-    payload: CauseUpdateRequest,
-    current_user: User = Depends(get_current_user),
+    payload: ImpactExampleCreateRequest,
+    request: Request,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN", "ORGANIZATION")),
     db: Session = Depends(get_db),
-    context: RequestContext = Depends(get_request_context),
-) -> CauseRead:
-    """Update a cause (owning organization or ADMIN/SUPER_ADMIN)."""
-    roles = set(get_user_roles(db, current_user.id))
-    is_admin = bool(roles & {"ADMIN", "SUPER_ADMIN"})
-    updated = update_cause(
-        db,
+) -> ImpactExampleResponse:
+    """Add a concrete impact example for a cause."""
+    ip_address, user_agent = _client_meta(request)
+    return create_impact_example(
+        db=db,
         cause_id=cause_id,
+        actor=actor,
         payload=payload,
-        actor=current_user,
-        is_admin=is_admin,
-        context=context,
+        ip_address=ip_address,
+        user_agent=user_agent,
     )
-    return CauseRead.model_validate(updated)
+
+
+@router.post("/impact-examples/{example_id}/review", response_model=ImpactExampleResponse)
+def review_impact_example_endpoint(
+    example_id: uuid.UUID,
+    payload: ImpactExampleReviewRequest,
+    request: Request,
+    admin_user: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN")),
+    db: Session = Depends(get_db),
+) -> ImpactExampleResponse:
+    """Approve or reject a pending impact example."""
+    ip_address, user_agent = _client_meta(request)
+    return review_impact_example(
+        db=db,
+        example_id=example_id,
+        admin_user=admin_user,
+        payload=payload,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
 
 
 @router.post(
     "/{cause_id}/utilization-reports",
     response_model=UtilizationReportRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Submit a fund utilization report for a cause",
 )
-def create_utilization_report(
+def submit_utilization_report_endpoint(
     cause_id: uuid.UUID,
     payload: UtilizationReportCreateRequest,
-    current_user: User = Depends(get_current_user),
+    request: Request,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN", "ORGANIZATION")),
     db: Session = Depends(get_db),
-    context: RequestContext = Depends(get_request_context),
 ) -> UtilizationReportRead:
-    """Submit a fund utilization report with evidence reference."""
-    roles = set(get_user_roles(db, current_user.id))
-    is_admin = bool(roles & {"ADMIN", "SUPER_ADMIN"})
-    report = submit_utilization_report(
-        db,
+    """Submit a utilization report for a cause."""
+    ip_address, user_agent = _client_meta(request)
+    return create_utilization_report(
+        db=db,
         cause_id=cause_id,
+        actor=actor,
         payload=payload,
-        actor=current_user,
-        is_admin=is_admin,
-        context=context,
+        ip_address=ip_address,
+        user_agent=user_agent,
     )
-    return UtilizationReportRead.model_validate(report)
 
 
-@router.post(
-    "/utilization-reports/{report_id}/verify",
-    response_model=UtilizationReportRead,
-    summary="Verify or reject a utilization report (Reviewer / Admin)",
-)
-def review_utilization_report(
+@router.post("/utilization-reports/{report_id}/verify", response_model=UtilizationReportRead)
+def verify_utilization_report_endpoint(
     report_id: uuid.UUID,
     payload: UtilizationReportVerifyRequest,
-    reviewer: User = Depends(require_roles("KYC_REVIEWER", "ADMIN", "SUPER_ADMIN")),
+    request: Request,
+    admin_user: User = Depends(
+        require_roles("ADMIN", "SUPER_ADMIN", "FINANCE_ADMIN", "CONTENT_ADMIN")
+    ),
     db: Session = Depends(get_db),
-    context: RequestContext = Depends(get_request_context),
 ) -> UtilizationReportRead:
-    """Finalize verification status of a submitted utilization report."""
-    report = verify_utilization_report(
-        db,
+    """Verify or reject a utilization report."""
+    ip_address, user_agent = _client_meta(request)
+    return verify_utilization_report(
+        db=db,
         report_id=report_id,
-        new_status=payload.status,
-        reviewer=reviewer,
-        context=context,
+        admin_user=admin_user,
+        payload=payload,
+        ip_address=ip_address,
+        user_agent=user_agent,
     )
-    return UtilizationReportRead.model_validate(report)

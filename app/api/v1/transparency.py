@@ -1,33 +1,36 @@
-"""Public transparency summary aggregating collected, utilized, and remaining funds."""
+"""Public financial transparency report endpoints (live ledger & utilization sync)."""
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.cause import Cause, UtilizationReport, UtilizationReportStatus
-from app.models.donation import DonationAllocation, DonationIntent, DonationIntentStatus
 from app.schemas.cause import UtilizationReportRead
+from app.services.cause import compute_cause_financials
 
-router = APIRouter(prefix="/transparency", tags=["Public Transparency"])
+router = APIRouter(prefix="/transparency", tags=["Transparency"])
 
 
 class CauseFundBreakdown(BaseModel):
-    """Collected, utilized, and remaining funds for a single cause."""
+    """Collected, utilized, remaining, goal, and image breakdown per welfare cause."""
 
     cause_id: uuid.UUID
     title: str
     category: str
+    image_url: str | None = None
+    goal_paise: int = 50000000
+    min_allocation_paise: int = 100
     collected_paise: int
     utilized_paise: int
     remaining_paise: int
 
 
 class TransparencySummaryResponse(BaseModel):
-    """Platform-wide public fund summary derived from verified donations & reports."""
+    """Public platform fund collection, utilization, and remaining balance summary."""
 
     total_collected_paise: int
     total_utilized_paise: int
@@ -36,57 +39,34 @@ class TransparencySummaryResponse(BaseModel):
     recent_verified_reports: list[UtilizationReportRead]
 
 
-@router.get(
-    "/summary",
-    response_model=TransparencySummaryResponse,
-    summary="Get live collected, utilized, and remaining fund transparency summary",
-)
-def get_transparency_summary(db: Session = Depends(get_db)) -> TransparencySummaryResponse:
-    """Compute real-time fund aggregates from PAID donation allocations and VERIFIED reports."""
+@router.get("/summary", response_model=TransparencySummaryResponse)
+def get_transparency_summary(
+    response: Response,
+    db: Session = Depends(get_db),
+) -> TransparencySummaryResponse:
+    """Return live public transparency totals synced from ledger and utilization reports."""
+    response.headers["Cache-Control"] = "no-store"
     causes = list(db.scalars(select(Cause).order_by(Cause.created_at.desc())).all())
-
-    collected_rows = db.execute(
-        select(
-            DonationAllocation.cause_id,
-            func.coalesce(func.sum(DonationAllocation.amount_paise), 0),
-        )
-        .join(DonationIntent, DonationIntent.id == DonationAllocation.donation_intent_id)
-        .where(DonationIntent.status == DonationIntentStatus.PAID)
-        .group_by(DonationAllocation.cause_id)
-    ).all()
-    collected_by_cause: dict[uuid.UUID, int] = {
-        row[0]: int(row[1]) for row in collected_rows
-    }
-
-    utilized_rows = db.execute(
-        select(
-            UtilizationReport.cause_id,
-            func.coalesce(func.sum(UtilizationReport.amount_spent_paise), 0),
-        )
-        .where(UtilizationReport.status == UtilizationReportStatus.VERIFIED)
-        .group_by(UtilizationReport.cause_id)
-    ).all()
-    utilized_by_cause: dict[uuid.UUID, int] = {
-        row[0]: int(row[1]) for row in utilized_rows
-    }
 
     breakdowns: list[CauseFundBreakdown] = []
     total_collected = 0
     total_utilized = 0
+
     for cause in causes:
-        c_collected = collected_by_cause.get(cause.id, 0)
-        c_utilized = utilized_by_cause.get(cause.id, 0)
-        c_remaining = max(0, c_collected - c_utilized)
-        total_collected += c_collected
-        total_utilized += c_utilized
+        collected, utilized, remaining = compute_cause_financials(db, cause.id)
+        total_collected += collected
+        total_utilized += utilized
         breakdowns.append(
             CauseFundBreakdown(
                 cause_id=cause.id,
                 title=cause.title,
                 category=cause.category,
-                collected_paise=c_collected,
-                utilized_paise=c_utilized,
-                remaining_paise=c_remaining,
+                image_url=cause.image_url,
+                goal_paise=cause.goal_paise,
+                min_allocation_paise=cause.min_allocation_paise,
+                collected_paise=collected,
+                utilized_paise=utilized,
+                remaining_paise=remaining,
             )
         )
 
@@ -94,17 +74,15 @@ def get_transparency_summary(db: Session = Depends(get_db)) -> TransparencySumma
         db.scalars(
             select(UtilizationReport)
             .where(UtilizationReport.status == UtilizationReportStatus.VERIFIED)
-            .order_by(UtilizationReport.verified_at.desc())
-            .limit(20)
+            .order_by(UtilizationReport.verified_at.desc(), UtilizationReport.submitted_at.desc())
+            .limit(12)
         ).all()
     )
 
     return TransparencySummaryResponse(
         total_collected_paise=total_collected,
         total_utilized_paise=total_utilized,
-        total_remaining_paise=max(0, total_collected - total_utilized),
+        total_remaining_paise=max(total_collected - total_utilized, 0),
         cause_breakdowns=breakdowns,
-        recent_verified_reports=[
-            UtilizationReportRead.model_validate(rep) for rep in recent_reports
-        ],
+        recent_verified_reports=[UtilizationReportRead.model_validate(r) for r in recent_reports],
     )

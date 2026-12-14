@@ -513,6 +513,7 @@ class DevMockBwpRepository implements BwpRepository {
   Future<List<WelfareCause>> listCauses({
     CauseStatus? statusFilter,
     String? category,
+    String? locale,
   }) async {
     return _causes.where((c) {
       if (statusFilter != null && c.status != statusFilter) return false;

@@ -297,8 +297,13 @@ class LiveBwpRepository implements BwpRepository {
   Future<List<WelfareCause>> listCauses({
     CauseStatus? statusFilter,
     String? category,
+    String? locale,
   }) async {
-    final params = <String, String>{'limit': '100', 'offset': '0'};
+    final params = <String, String>{
+      'limit': '100',
+      'offset': '0',
+      if (locale != null && locale.isNotEmpty) 'locale': locale,
+    };
     if (statusFilter != null) {
       params['status_filter'] = statusFilter.apiValue;
     }
@@ -306,11 +311,14 @@ class LiveBwpRepository implements BwpRepository {
       params['category'] = category;
     }
     try {
-      final list = await _api.get(
+      final raw = await _api.get(
         '/api/v1/causes',
         queryParameters: params,
         authenticated: false,
-      ) as List<dynamic>;
+      );
+      final list = raw is List<dynamic>
+          ? raw
+          : ((raw as Map<String, dynamic>)['items'] as List<dynamic>? ?? const []);
       var causes = list
           .map((e) => WelfareCause.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -324,6 +332,8 @@ class LiveBwpRepository implements BwpRepository {
             return c.copyWith(
               collectedPaise: b.collectedPaise,
               utilizedPaise: b.utilizedPaise,
+              targetPaise: b.goalPaise > 0 ? b.goalPaise : c.targetPaise,
+              imageUrl: b.imageUrl ?? c.imageUrl,
             );
           }).toList();
         } catch (_) {
@@ -331,7 +341,6 @@ class LiveBwpRepository implements BwpRepository {
         }
         return causes;
       }
-      // If DB has no seeded causes yet in non-production, check mock contract endpoint.
       if (_config.allowDevMockTools) {
         return await _tryFetchMockCauses();
       }
