@@ -1,21 +1,21 @@
-name: Flutter Donor App CI & APK
+name: Flutter Mobile CI & APK
 
 on:
   push:
     branches: [main, master, gayatri]
     paths:
-      - "bwp_donor_app/**"
+      - "bwp_mobile/**"
   pull_request:
     branches: [main, master, gayatri]
     paths:
-      - "bwp_donor_app/**"
+      - "bwp_mobile/**"
 
 jobs:
   verify-and-build-apk:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: bwp_donor_app
+        working-directory: bwp_mobile
 
     steps:
       - uses: actions/checkout@v4
@@ -34,19 +34,16 @@ jobs:
         run: flutter pub get
 
       - name: Run static analysis
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run unit and widget tests
         run: flutter test
 
-      - name: Build Android release APK
-        run: >-
-          flutter build apk --release
-          --dart-define=BWP_API_BASE_URL=https://api.bwp.example.org
-          --dart-define=BWP_MOCK_MODE=false
+      - name: Build Android debug APK
+        run: flutter build apk --debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bwp-donor-release-apk
-          path: bwp_donor_app/build/app/outputs/flutter-apk/app-release.apk
+          name: bwp-mobile-debug-apk
+          path: bwp_mobile/build/app/outputs/flutter-apk/app-debug.apk

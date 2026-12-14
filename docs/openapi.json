@@ -187,6 +187,46 @@
         "title": "CauseDetailResponse",
         "type": "object"
       },
+      "CauseFundBreakdown": {
+        "description": "Collected, utilized, and remaining funds for a single cause.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "collected_paise": {
+            "title": "Collected Paise",
+            "type": "integer"
+          },
+          "remaining_paise": {
+            "title": "Remaining Paise",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "utilized_paise": {
+            "title": "Utilized Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cause_id",
+          "title",
+          "category",
+          "collected_paise",
+          "utilized_paise",
+          "remaining_paise"
+        ],
+        "title": "CauseFundBreakdown",
+        "type": "object"
+      },
       "CauseRead": {
         "description": "Serialized welfare cause.",
         "properties": {
@@ -551,6 +591,77 @@
         ],
         "title": "DonationIntentStatus",
         "type": "string"
+      },
+      "GoogleAuthRequest": {
+        "description": "Google Sign-In payload for existing users or referral-gated new users.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "id_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Token"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "referral_code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referral Code"
+          }
+        },
+        "title": "GoogleAuthRequest",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1993,7 +2104,7 @@
         "type": "string"
       },
       "RegisterRequest": {
-        "description": "User registration request payload.",
+        "description": "User registration request payload requiring mobile number and admin referral code.",
         "properties": {
           "email": {
             "format": "email",
@@ -2013,23 +2124,24 @@
             "type": "string"
           },
           "phone": {
-            "anyOf": [
-              {
-                "maxLength": 20,
-                "minLength": 7,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
+            "maxLength": 20,
+            "minLength": 10,
+            "title": "Phone",
+            "type": "string"
+          },
+          "referral_code": {
+            "maxLength": 32,
+            "minLength": 4,
+            "title": "Referral Code",
+            "type": "string"
           }
         },
         "required": [
           "full_name",
           "email",
-          "password"
+          "phone",
+          "password",
+          "referral_code"
         ],
         "title": "RegisterRequest",
         "type": "object"
@@ -2083,6 +2195,46 @@
           "expires_in_seconds"
         ],
         "title": "TokenPairResponse",
+        "type": "object"
+      },
+      "TransparencySummaryResponse": {
+        "description": "Platform-wide public fund summary derived from verified donations & reports.",
+        "properties": {
+          "cause_breakdowns": {
+            "items": {
+              "$ref": "#/components/schemas/CauseFundBreakdown"
+            },
+            "title": "Cause Breakdowns",
+            "type": "array"
+          },
+          "recent_verified_reports": {
+            "items": {
+              "$ref": "#/components/schemas/UtilizationReportRead"
+            },
+            "title": "Recent Verified Reports",
+            "type": "array"
+          },
+          "total_collected_paise": {
+            "title": "Total Collected Paise",
+            "type": "integer"
+          },
+          "total_remaining_paise": {
+            "title": "Total Remaining Paise",
+            "type": "integer"
+          },
+          "total_utilized_paise": {
+            "title": "Total Utilized Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_collected_paise",
+          "total_utilized_paise",
+          "total_remaining_paise",
+          "cause_breakdowns",
+          "recent_verified_reports"
+        ],
+        "title": "TransparencySummaryResponse",
         "type": "object"
       },
       "UpdateAccountStatusRequest": {
@@ -2515,6 +2667,48 @@
         ]
       }
     },
+    "/api/v1/auth/google": {
+      "post": {
+        "description": "Authenticate Google user or register new donor with required mobile + admin referral.",
+        "operationId": "google_sign_in_api_v1_auth_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleAuthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign in or register via Google account (new accounts require admin referral)",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "description": "Verify email/password and return a JWT access token and rotating refresh token.",
@@ -2769,7 +2963,7 @@
     },
     "/api/v1/auth/register": {
       "post": {
-        "description": "Create a user account with hashed password and default DONOR role.",
+        "description": "Create a user account with admin referral code, required mobile, and DONOR role.",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -3513,7 +3707,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List KYC submissions awaiting review (Reviewer / Admin only)",
+        "summary": "List KYC submissions awaiting review (Admin only)",
         "tags": [
           "KYC"
         ]
@@ -3646,7 +3840,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Approve, reject, or request correction on a KYC submission",
+        "summary": "Approve, reject, or request correction on a KYC submission (Admin only)",
         "tags": [
           "KYC"
         ]
@@ -4452,7 +4646,7 @@
     },
     "/api/v1/referrals/codes": {
       "post": {
-        "description": "Create a unique referral code owned by the caller.",
+        "description": "Create a unique referral code issued by an administrator.",
         "operationId": "generate_referral_code_api_v1_referrals_codes_post",
         "responses": {
           "201": {
@@ -4471,7 +4665,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Generate a new referral code for the authenticated user",
+        "summary": "Generate a new referral code (Admin only)",
         "tags": [
           "Referrals"
         ]
@@ -4611,6 +4805,28 @@
         "summary": "Redeem a referral code",
         "tags": [
           "Referrals"
+        ]
+      }
+    },
+    "/api/v1/transparency/summary": {
+      "get": {
+        "description": "Compute real-time fund aggregates from PAID donation allocations and VERIFIED reports.",
+        "operationId": "get_transparency_summary_api_v1_transparency_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransparencySummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get live collected, utilized, and remaining fund transparency summary",
+        "tags": [
+          "Public Transparency"
         ]
       }
     },
