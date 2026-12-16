@@ -260,18 +260,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  min-height: 92px;
+  min-height: 102px;
 }
 
 .bwp-brand-link {
   display: inline-flex;
   align-items: center;
-  padding: 6px 0;
+  padding: 2px 0;
   flex-shrink: 0;
 }
 
 .bwp-brand-logo {
-  height: 76px;
+  height: 96px;
   width: auto;
   display: block;
   object-fit: contain;
@@ -1528,7 +1528,7 @@
 }
 
 .bwp-footer-logo {
-  height: 80px;
+  height: 110px;
   width: auto;
   display: block;
   object-fit: contain;
@@ -1844,8 +1844,12 @@
     padding: 0 18px;
   }
 
+  .bwp-navbar-inner {
+    min-height: 80px;
+  }
+
   .bwp-brand-logo {
-    height: 58px;
+    height: 74px;
   }
 
   .bwp-donate-cta {
