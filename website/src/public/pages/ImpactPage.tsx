@@ -55,7 +55,7 @@ export function ImpactPage({
             </div>
             <div className="bwp-impact-card">
               <div className="bwp-impact-value">
-                {causes.length > 0 ? causes.length : loading ? "..." : "Pending Sync"}
+                {summary ? causes.length : loading ? "..." : "Pending Sync"}
               </div>
               <div className="bwp-impact-label">Active Welfare Causes</div>
               <div className="bwp-impact-sub">Approved initiatives on platform</div>
@@ -106,8 +106,10 @@ export function ImpactPage({
           ) : (
             <div className="bwp-empty-state">
               {loading
-                ? "Loading active initiatives from backend..."
-                : "Live initiative highlights will appear here once connected to the BWP backend."}
+                ? "Loading active initiatives..."
+                : summary
+                  ? "No active community initiatives are published yet. Approved initiatives will appear here automatically."
+                  : "Live initiative highlights will appear here once connected to the BWP platform."}
             </div>
           )}
         </div>

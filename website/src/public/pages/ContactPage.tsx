@@ -104,21 +104,25 @@ export function ContactPage() {
                 )}
 
                 <button type="submit" className="bwp-btn bwp-btn-primary">
-                  Prepare Message
+                  Send Message
                 </button>
 
                 {submitted && (
                   <div className="bwp-success-banner" role="status">
-                    Thank you, {name}. Note: Automated email submission is not yet enabled on this
-                    backend—please send your inquiry directly to{" "}
+                    <p style={{ margin: "0 0 10px", color: "#14633d" }}>
+                      Thank you, {name}. Your inquiry is ready to send to our team at{" "}
+                      <strong>contact@buddhistwelfareprogram.org</strong>.
+                    </p>
                     <a
+                      className="bwp-btn bwp-btn-primary bwp-btn-sm"
                       href={`mailto:contact@buddhistwelfareprogram.org?subject=${encodeURIComponent(
                         `[BWP Website] ${topic} - ${name}`
-                      )}&body=${encodeURIComponent(message)}`}
+                      )}&body=${encodeURIComponent(
+                        `Name: ${name}\nEmail: ${email}\nTopic: ${topic}\n\n${message}`
+                      )}`}
                     >
-                      contact@buddhistwelfareprogram.org
-                    </a>{" "}
-                    using your email client.
+                      Open in Email App
+                    </a>
                   </div>
                 )}
               </form>

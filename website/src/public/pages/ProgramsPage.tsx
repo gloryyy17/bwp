@@ -167,8 +167,8 @@ export function ProgramsPage({ causes, loading, onNavigate }: ProgramsPageProps)
             ) : (
               <div className="bwp-empty-state" style={{ marginTop: 14 }}>
                 {loading
-                  ? "Checking live causes from the backend..."
-                  : "No live causes are currently listed under this specific category filter, or the backend API is offline."}
+                  ? "Checking active initiatives..."
+                  : "No active initiatives are currently listed under this program category."}
               </div>
             )}
           </div>

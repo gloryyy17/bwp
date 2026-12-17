@@ -140,8 +140,8 @@ export function DonatePage({ causes, loading, onNavigate }: DonatePageProps) {
           ) : (
             <div className="bwp-empty-state">
               {loading
-                ? "Loading active causes from backend..."
-                : "Active welfare causes will be displayed here when connected to the BWP backend API."}
+                ? "Loading active causes..."
+                : "No active welfare causes are currently published. Approved causes will appear here automatically."}
             </div>
           )}
         </div>
