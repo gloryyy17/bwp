@@ -1,6 +1,6 @@
 import type { GalleryPhoto, InvolvementOption, ProgramArea } from "../types";
 
-export const BWP_LOGO_SRC = "/bwp-logo.png";
+export const BWP_LOGO_SRC = "/bwp-logo.jpg";
 
 export const HERO_MEDIA = {
   imageUrl: "/images/mahabodhi-hero.jpg",
