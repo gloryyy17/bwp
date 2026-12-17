@@ -32,7 +32,7 @@ class AppConfig {
     const envRaw = String.fromEnvironment('BWP_ENV', defaultValue: 'development');
     const urlRaw = String.fromEnvironment(
       'BWP_API_BASE_URL',
-      defaultValue: 'http://192.168.1.15:8000',
+      defaultValue: 'http://192.168.1.31:8000',
     );
     const upiVpaRaw = String.fromEnvironment(
       'BWP_UPI_VPA',

@@ -10,6 +10,8 @@ import '../auth/otp_verification_sheet.dart';
 import '../donations/my_giving_screen.dart';
 import '../kyc/kyc_screen.dart';
 import '../referrals/referrals_screen.dart';
+import '../seva/one_rupee_seva_screen.dart';
+import '../transparency/transparency_screen.dart';
 import 'notifications_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -34,15 +36,15 @@ class ProfileScreen extends StatelessWidget {
                   children: [
                     CircleAvatar(
                       radius: 28,
-                      backgroundColor: BwpColors.sanghaMaroon,
+                      backgroundColor: BwpColors.royalBlue,
                       child: Text(
                         user.fullName.isNotEmpty
                             ? user.fullName[0].toUpperCase()
                             : 'B',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -96,6 +98,28 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 ListTile(
+                  leading: const Icon(Icons.spa_outlined),
+                  title: Text(l10n.oneRupeeDay),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OneRupeeSevaScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.insights_outlined),
+                  title: const Text('Public Transparency Reports'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const TransparencyScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.group_add_outlined),
                   title: Text(l10n.referrals),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -126,13 +150,13 @@ class ProfileScreen extends StatelessWidget {
                   trailing: controller.unreadNotificationCount > 0
                       ? CircleAvatar(
                           radius: 11,
-                          backgroundColor: BwpColors.saffron,
+                          backgroundColor: BwpColors.royalBlue,
                           child: Text(
                             '${controller.unreadNotificationCount}',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         )
@@ -151,6 +175,7 @@ class ProfileScreen extends StatelessWidget {
           // Settings: Language & Theme
           Text(l10n.settings, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -159,7 +184,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Text(
                     l10n.t('language_label'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 10),
                   SegmentedButton<BwpLanguage>(
@@ -176,37 +201,12 @@ class ProfileScreen extends StatelessWidget {
                     onSelectionChanged: (set) =>
                         controller.setLanguage(set.first),
                   ),
-                  const SizedBox(height: 18),
-                  Text(
-                    l10n.t('theme_mode'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 10),
-                  SegmentedButton<ThemeMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('System'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('Light'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('Dark'),
-                      ),
-                    ],
-                    selected: {controller.themeMode},
-                    onSelectionChanged: (set) =>
-                        controller.setThemeMode(set.first),
-                  ),
                 ],
               ),
             ),
           ),
 
+          const SizedBox(height: 12),
           Card(
             child: ListTile(
               leading: const Icon(Icons.dns_outlined),
@@ -253,45 +253,82 @@ class ProfileScreen extends StatelessWidget {
   ) {
     final apiCtrl = TextEditingController(text: controller.activeApiUrl);
     final upiCtrl = TextEditingController(text: controller.activeUpiVpa);
+    bool scanning = false;
+    String? scanMessage;
+
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Backend & Merchant UPI'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: apiCtrl,
-              decoration: const InputDecoration(
-                labelText: 'FastAPI Server URL',
-                hintText: 'http://192.168.1.15:8000',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Backend & Merchant UPI'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: apiCtrl,
+                decoration: InputDecoration(
+                  labelText: 'FastAPI Server URL',
+                  hintText: controller.config.apiBaseUrl,
+                ),
               ),
+              const SizedBox(height: 8),
+              ActionChip(
+                label: Text(scanning ? 'Scanning Wi-Fi...' : 'Auto-Find on Wi-Fi'),
+                onPressed: scanning
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          scanning = true;
+                          scanMessage = null;
+                        });
+                        final found = await controller.autoDiscoverBackendUrl();
+                        if (ctx.mounted) {
+                          setDialogState(() {
+                            scanning = false;
+                            if (found != null) {
+                              apiCtrl.text = found;
+                              scanMessage = 'Found: $found';
+                            } else {
+                              scanMessage = 'No BWP server found on Wi-Fi.';
+                            }
+                          });
+                        }
+                      },
+              ),
+              if (scanMessage != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  scanMessage!,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: upiCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Verified Merchant UPI VPA',
+                  hintText: 'merchant@okicici',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: upiCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Verified Merchant UPI VPA',
-                hintText: 'merchant@okicici',
-              ),
+            FilledButton(
+              onPressed: () async {
+                await controller.setApiBaseUrl(apiCtrl.text);
+                await controller.setUpiVpa(upiCtrl.text);
+                await controller.refreshAllData();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save & Sync'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              await controller.setApiBaseUrl(apiCtrl.text);
-              await controller.setUpiVpa(upiCtrl.text);
-              await controller.refreshAllData();
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save & Sync'),
-          ),
-        ],
       ),
     );
   }

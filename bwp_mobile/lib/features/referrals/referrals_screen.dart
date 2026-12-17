@@ -82,9 +82,11 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [BwpColors.bodhiTeal, Color(0xFF115E59)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [BwpColors.royalBlue, BwpColors.cobaltBlue, BwpColors.skyAccent],
                 ),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
                 children: [
@@ -96,8 +98,8 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
                           'Sangha Referral Network',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -127,8 +129,8 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
                           '$totalMembersReferred',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const Text(
@@ -232,9 +234,9 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
                                       Text(
                                         item.code,
                                         style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.8,
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: 0.6,
                                         ),
                                       ),
                                       const SizedBox(width: 8),

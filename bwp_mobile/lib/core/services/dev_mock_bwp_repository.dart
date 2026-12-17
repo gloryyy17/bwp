@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/bwp_models.dart';
 import '../network/api_client.dart';
+import '../utils/campaign_catalog.dart';
 import 'bwp_repository.dart';
 
 /// Development-only in-memory contract repository used ONLY when the developer
@@ -39,76 +40,8 @@ class DevMockBwpRepository implements BwpRepository {
   final List<KycSubmissionItem> _kycSubmissions = [];
   final List<KycReviewEventItem> _kycEvents = [];
 
-  final List<WelfareCause> _causes = [
-    WelfareCause(
-      id: '00000000-0000-4000-8000-000000000101',
-      organizationUserId: '00000000-0000-4000-8000-000000000201',
-      title: 'Monastic Healthcare & Medicine Support',
-      description:
-          'Primary medical clinics, cataract care, and essential medicines for elderly monks, nuns, and rural elders.',
-      category: 'HEALTHCARE',
-      status: CauseStatus.active,
-      minAllocationPaise: 10000,
-      createdAt: DateTime(2026, 10, 15),
-      updatedAt: DateTime(2026, 12, 5),
-      organizationName: 'Sangha Karuna Trust',
-      organizationLocation: 'Nagpur, Maharashtra',
-      collectedPaise: 48500000,
-      utilizedPaise: 36200000,
-      targetPaise: 60000000,
-    ),
-    WelfareCause(
-      id: '00000000-0000-4000-8000-000000000102',
-      organizationUserId: '00000000-0000-4000-8000-000000000202',
-      title: 'Community Education & Nalanda Scholarship',
-      description:
-          'Textbooks, digital study kits, and residential school scholarships for first-generation rural students.',
-      category: 'EDUCATION',
-      status: CauseStatus.active,
-      minAllocationPaise: 5000,
-      createdAt: DateTime(2026, 10, 20),
-      updatedAt: DateTime(2026, 12, 8),
-      organizationName: 'Bodhi Vidya Foundation',
-      organizationLocation: 'Pune & Aurangabad, Maharashtra',
-      collectedPaise: 32500000,
-      utilizedPaise: 24100000,
-      targetPaise: 45000000,
-    ),
-    WelfareCause(
-      id: '00000000-0000-4000-8000-000000000103',
-      organizationUserId: '00000000-0000-4000-8000-000000000201',
-      title: 'Daily Annadaan & Vihara Nutrition Kitchen',
-      description:
-          'Nutritious warm meals served daily to senior citizens, travelling pilgrims, and community learners.',
-      category: 'FOOD_SEVA',
-      status: CauseStatus.active,
-      minAllocationPaise: 3000,
-      createdAt: DateTime(2026, 11, 1),
-      updatedAt: DateTime(2026, 12, 9),
-      organizationName: 'Sangha Karuna Trust',
-      organizationLocation: 'Wardha, Maharashtra',
-      collectedPaise: 21800000,
-      utilizedPaise: 17900000,
-      targetPaise: 30000000,
-    ),
-    WelfareCause(
-      id: '00000000-0000-4000-8000-000000000104',
-      organizationUserId: '00000000-0000-4000-8000-000000000203',
-      title: 'Elder Vihara Shelter & Winter Care',
-      description:
-          'Solar water heating, bedding, and assisted living support for abandoned senior residents.',
-      category: 'ELDER_CARE',
-      status: CauseStatus.active,
-      minAllocationPaise: 10000,
-      createdAt: DateTime(2026, 11, 10),
-      updatedAt: DateTime(2026, 12, 10),
-      organizationName: 'Maitri Ashram Samiti',
-      organizationLocation: 'Bodh Gaya & Nashik',
-      collectedPaise: 19400000,
-      utilizedPaise: 11200000,
-      targetPaise: 25000000,
-    ),
-  ];
+  final List<WelfareCause> _causes =
+      CampaignCatalog.defaultStructuredCauses();
 
   final Map<String, List<UtilizationReportItem>> _reports = {
     '00000000-0000-4000-8000-000000000101': [

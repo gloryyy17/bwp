@@ -5,6 +5,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/models/bwp_models.dart';
 import '../../core/state/bwp_app_controller.dart';
 import '../../core/theme/bwp_colors.dart';
+import '../../core/utils/campaign_catalog.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/bwp_widgets.dart';
 import '../donations/donation_checkout_screen.dart';
@@ -18,27 +19,22 @@ class CausesScreen extends StatefulWidget {
 }
 
 class _CausesScreenState extends State<CausesScreen> {
-  String _selectedCategory = 'ALL';
   String _searchQuery = '';
-
-  static const List<({String id, String label, IconData icon})> _categories = [
-    (id: 'ALL', label: 'All Causes', icon: Icons.apps_rounded),
-    (id: 'HEALTHCARE', label: 'Healthcare', icon: Icons.medical_services_outlined),
-    (id: 'EDUCATION', label: 'Education', icon: Icons.school_outlined),
-    (id: 'FOOD_SEVA', label: 'Annadaan', icon: Icons.restaurant_outlined),
-    (id: 'ELDER_CARE', label: 'Elder Care', icon: Icons.elderly_outlined),
-    (id: 'MONASTERY_CARE', label: 'Vihara Care', icon: Icons.temple_buddhist_outlined),
-  ];
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final controller = context.watch<BwpAppController>();
+    final selectedCategory = controller.selectedCategoryFilter;
     final basketCount = controller.basketPaise.length;
     final basketTotal = controller.basketTotalPaise;
 
     final filtered = controller.causes.where((cause) {
-      if (_selectedCategory != 'ALL' && cause.category != _selectedCategory) {
+      final mappedCategory =
+          CampaignCatalog.specForCategory(cause.category, title: cause.title).id;
+      if (selectedCategory != 'ALL' &&
+          cause.category != selectedCategory &&
+          mappedCategory != selectedCategory) {
         return false;
       }
       if (_searchQuery.trim().isNotEmpty) {
@@ -49,6 +45,17 @@ class _CausesScreenState extends State<CausesScreen> {
       }
       return true;
     }).toList();
+
+    final categoryChips = [
+      (
+        id: 'ALL',
+        label: 'All (${CampaignCatalog.categories.length})',
+        icon: Icons.apps_rounded,
+      ),
+      ...CampaignCatalog.categories.map(
+        (c) => (id: c.id, label: c.shortLabel, icon: c.icon),
+      ),
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -82,28 +89,27 @@ class _CausesScreenState extends State<CausesScreen> {
             TextField(
               onChanged: (v) => setState(() => _searchQuery = v),
               decoration: const InputDecoration(
-                hintText: 'Search welfare causes, clinics, scholarships...',
+                hintText: 'Search IT labs, schools, hospitals, farming, viharas...',
                 prefixIcon: Icon(Icons.search_rounded),
               ),
             ),
             const SizedBox(height: 12),
 
-            // Category Pills
+            // All 7 Welfare Categories Filter Strip
             SizedBox(
               height: 44,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: _categories.length,
+                itemCount: categoryChips.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
-                  final cat = _categories[index];
-                  final selected = _selectedCategory == cat.id;
+                  final cat = categoryChips[index];
+                  final selected = selectedCategory == cat.id;
                   return FilterChip(
                     selected: selected,
                     avatar: Icon(cat.icon, size: 16),
                     label: Text(cat.label),
-                    onSelected: (_) =>
-                        setState(() => _selectedCategory = cat.id),
+                    onSelected: (_) => controller.setCategoryFilter(cat.id),
                   );
                 },
               ),
@@ -125,10 +131,10 @@ class _CausesScreenState extends State<CausesScreen> {
                 subtitle:
                     'Try another category filter or pull down to refresh from the BWP server.',
                 actionLabel: 'Reset Filter',
-                onAction: () => setState(() {
-                  _selectedCategory = 'ALL';
-                  _searchQuery = '';
-                }),
+                onAction: () {
+                  controller.setCategoryFilter('ALL');
+                  setState(() => _searchQuery = '');
+                },
               )
             else
               ...filtered.map(
@@ -195,24 +201,24 @@ class _CauseCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (resolvedImage != null)
-                SizedBox(
-                  width: double.infinity,
-                  height: 164,
-                  child: Image.network(
-                    resolvedImage,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: BwpColors.sanghaMaroon.withValues(alpha: 0.12),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.temple_buddhist_rounded,
-                        size: 42,
-                        color: BwpColors.sanghaMaroon,
-                      ),
+              SizedBox(
+                width: double.infinity,
+                height: 176,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    BwpCampaignImage(
+                      cause: cause,
+                      resolvedNetworkUrl: resolvedImage,
                     ),
-                  ),
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: BwpStatusPill.cause(cause),
+                    ),
+                  ],
                 ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -221,32 +227,38 @@ class _CauseCard extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        BwpStatusPill(
-                          label: cause.categoryLabel?.isNotEmpty == true
-                              ? cause.categoryLabel!
-                              : cause.category,
-                          color: BwpColors.bodhiTeal,
+                        Flexible(
+                          child: BwpStatusPill(
+                            label: CampaignCatalog.displayCategoryLabel(cause),
+                            color: BwpColors.royalBlue,
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           'Min ${CurrencyFormatter.formatPaise(cause.minAllocationPaise)}',
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w500,
                                   ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       cause.title,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       cause.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontSize: 13.5,
+                          ),
                     ),
                     if (cause.targetPaise > 0 || cause.collectedPaise > 0) ...[
                       const SizedBox(height: 12),
@@ -255,7 +267,8 @@ class _CauseCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                           child: LinearProgressIndicator(
                             value: progress,
-                            minHeight: 7,
+                            minHeight: 6,
+                            color: BwpColors.skyAccent,
                             backgroundColor: scheme.surfaceContainerHighest,
                           ),
                         ),
@@ -263,19 +276,24 @@ class _CauseCard extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            '${CurrencyFormatter.formatCompactPaise(cause.collectedPaise)} raised',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: BwpColors.bodhiTeal,
+                          Flexible(
+                            child: Text(
+                              '${CurrencyFormatter.formatCompactPaise(cause.collectedPaise)} raised',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: BwpColors.royalBlue,
+                              ),
                             ),
                           ),
-                          if (cause.targetPaise > 0)
+                          if (cause.targetPaise > 0) ...[
+                            const SizedBox(width: 8),
                             Text(
                               'Goal ${CurrencyFormatter.formatCompactPaise(cause.targetPaise)}',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
+                          ],
                         ],
                       ),
                     ],
@@ -287,26 +305,40 @@ class _CauseCard extends StatelessWidget {
                             onPressed: cause.status == CauseStatus.active
                                 ? onToggleBasket
                                 : null,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(42),
+                            ),
                             icon: Icon(
                               inBasketPaise > 0
                                   ? Icons.check_circle_rounded
                                   : Icons.add_circle_outline_rounded,
-                              size: 18,
+                              size: 17,
                             ),
                             label: Text(
                               inBasketPaise > 0
                                   ? 'In Split (${CurrencyFormatter.formatPaise(inBasketPaise)})'
                                   : 'Add to Split',
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         FilledButton(
-                          onPressed: onOpenDetail,
+                          onPressed: cause.status == CauseStatus.active
+                              ? () {
+                                  controller.prepareCauseDonation(cause);
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          DonationCheckoutScreen(initialCause: cause),
+                                    ),
+                                  );
+                                }
+                              : onOpenDetail,
                           style: FilledButton.styleFrom(
-                            minimumSize: const Size(110, 48),
+                            minimumSize: const Size(116, 42),
                           ),
-                          child: const Text('Explore'),
+                          child: const Text('Donate Now'),
                         ),
                       ],
                     ),

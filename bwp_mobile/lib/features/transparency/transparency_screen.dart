@@ -82,7 +82,7 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                       children: [
                         const Icon(
                           Icons.assured_workload_rounded,
-                          color: BwpColors.bodhiTeal,
+                          color: BwpColors.royalBlue,
                         ),
                         const SizedBox(width: 8),
                         Text(
@@ -105,7 +105,7 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                             amount: CurrencyFormatter.formatCompactPaise(
                               collected,
                             ),
-                            color: BwpColors.bodhiTeal,
+                            color: BwpColors.royalBlue,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -115,7 +115,7 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                             amount: CurrencyFormatter.formatCompactPaise(
                               utilized,
                             ),
-                            color: BwpColors.saffron,
+                            color: BwpColors.cobaltBlue,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -125,7 +125,7 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                             amount: CurrencyFormatter.formatCompactPaise(
                               remaining,
                             ),
-                            color: BwpColors.sanghaMaroon,
+                            color: BwpColors.skyAccent,
                           ),
                         ),
                       ],
@@ -167,7 +167,7 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                       children: [
                         Text(
                           cause.title,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 8),
                         ClipRRect(
@@ -176,7 +176,7 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                             value: ratio,
                             minHeight: 7,
                             backgroundColor: scheme.surfaceContainerHighest,
-                            color: BwpColors.bodhiTeal,
+                            color: BwpColors.royalBlue,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -191,8 +191,8 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                               'Utilized: ${CurrencyFormatter.formatCompactPaise(verifiedSpent)}',
                               style: const TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: BwpColors.bodhiTeal,
+                                fontWeight: FontWeight.w500,
+                                color: BwpColors.royalBlue,
                               ),
                             ),
                           ],
@@ -240,15 +240,15 @@ class _TransparencyScreenState extends State<TransparencyScreen> {
                   child: ListTile(
                     contentPadding: const EdgeInsets.all(14),
                     leading: const CircleAvatar(
-                      backgroundColor: BwpColors.bodhiTealSoft,
+                      backgroundColor: BwpColors.blueSoft,
                       child: Icon(
                         Icons.verified_outlined,
-                        color: BwpColors.bodhiTeal,
+                        color: BwpColors.royalBlue,
                       ),
                     ),
                     title: Text(
                       rep.reportTitle,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
                       '${rep.description}\nSpent: ${CurrencyFormatter.formatPaise(rep.amountSpentPaise)} • ${rep.evidenceReference}',
@@ -295,19 +295,25 @@ class _LedgerSummaryBox extends StatelessWidget {
         children: [
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w500,
               color: color,
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            amount,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-              color: color,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
             ),
           ),
         ],

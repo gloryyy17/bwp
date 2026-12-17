@@ -11,6 +11,7 @@ import 'package:bwp_mobile/core/state/bwp_app_controller.dart';
 import 'package:bwp_mobile/core/storage/secure_storage.dart';
 import 'package:bwp_mobile/core/utils/currency_formatter.dart';
 import 'package:bwp_mobile/core/utils/password_validator.dart';
+import 'package:bwp_mobile/core/widgets/bwp_logo.dart';
 import 'package:bwp_mobile/main.dart';
 
 void main() {
@@ -77,10 +78,18 @@ void main() {
       await tester.pumpWidget(BwpApplication(controller: controller));
       await tester.pumpAndSettle();
 
-      // AuthScreen shows Register with Referral Code and Continue with Google
-      expect(find.text('Buddhist Welfare Program'), findsOneWidget);
-      expect(find.text('Register with Referral Code'), findsOneWidget);
+      // AuthScreen opens in Login mode, shows Google sign-in, and switches to Register Now
+      expect(find.byType(BwpLogo), findsOneWidget);
+      expect(find.text('Login'), findsWidgets);
+      expect(find.text('Register Now'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Register Now'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Register Now'));
+      await tester.pumpAndSettle();
+      expect(find.text('1. Personal Information'), findsOneWidget);
+      expect(find.text('Register with Referral Code'), findsWidgets);
 
       // Registration with invalid referral fails
       final badReg = await controller.register(
@@ -101,11 +110,32 @@ void main() {
         referralCode: 'BWP-ADMIN2026',
       );
       expect(goodReg, isTrue);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
 
-      // Home dashboard shows fund ledger and 5-tab NavigationBar
-      expect(find.text('BWP Public Welfare Ledger'), findsOneWidget);
+      // Home dashboard shows welcome header, broad funds ticker, categories, 5-tab nav
+      expect(find.textContaining('Namo Buddhaya'), findsNothing);
+      expect(find.text('LIVE FUNDS'), findsOneWidget);
+      expect(find.textContaining('TOTAL WELFARE FUNDS:'), findsWidgets);
+      expect(find.text('Compassionate Giving, Verified Impact'), findsOneWidget);
+      expect(find.text('Welfare Categories'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Donate'), findsWidgets);
+      expect(find.text('My Giving'), findsWidgets);
+
+      // All 7 campaign categories loaded cleanly
+      expect(controller.causes.length, greaterThanOrEqualTo(7));
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Active Welfare Campaigns'), findsOneWidget);
+      expect(find.byType(PageView), findsOneWidget);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Featured Campaigns'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Community Impact & Ledger'), findsOneWidget);
 
       // Unapproved donor is blocked from donating; Admin approves KYC
       expect(controller.user?.isAdmin, isFalse);

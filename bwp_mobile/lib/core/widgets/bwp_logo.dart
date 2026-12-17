@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../theme/bwp_colors.dart';
 
-/// Original vector emblem for the Buddhist Welfare Program (BWP):
-/// an 8-spoked Dharmachakra wheel nestled inside a radiant lotus halo.
+/// BWP (Buddhist Welfare Program) emblem matching the reference graphic:
+/// curved protective blue-periwinkle hands cradling a 24-spoked Ashoka Chakra,
+/// framed with "BUDDHIST" at upper-left and "WELFARE" at lower-right.
 class BwpLogo extends StatelessWidget {
   const BwpLogo({
     super.key,
@@ -20,145 +21,347 @@ class BwpLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final mark = SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _BwpEmblemPainter(
-          primaryColor: BwpColors.saffron,
-          maroonColor: BwpColors.sanghaMaroon,
-          tealColor: BwpColors.bodhiTeal,
-          goldHighlight: BwpColors.saffronLight,
-        ),
-      ),
-    );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor =
+        isDark ? BwpColors.darkTextPrimary : const Color(0xFF0F172A);
 
-    if (!showWordmark) {
-      return mark;
+    if (showWordmark) {
+      final markWidth = compact ? size * 1.45 : size * 1.75;
+      final markHeight = compact ? size : size * 1.1;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: markWidth,
+            height: markHeight,
+            child: CustomPaint(
+              painter: _BwpHandsChakraPainter(
+                deepIndigo:
+                    isDark ? BwpColors.cobaltLight : const Color(0xFF1B247A),
+                midPeriwinkle:
+                    isDark ? const Color(0xFF818CF8) : const Color(0xFF6B77D8),
+                softLavender:
+                    isDark ? const Color(0xFFC7D2FE) : const Color(0xFFB4BDF5),
+                textColor: textColor,
+                includeBannerLabels: !compact,
+              ),
+            ),
+          ),
+          SizedBox(width: compact ? 8 : 12),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'BWP',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 15.5 : 18,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
+                    color: textColor,
+                  ),
+                ),
+                Text(
+                  'Buddhist Welfare Program',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 10.5 : 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? BwpColors.darkTextSecondary
+                        : BwpColors.royalBlue,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
     }
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        mark,
-        SizedBox(width: compact ? 10 : 14),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'BWP',
-              style: TextStyle(
-                fontSize: compact ? 18 : 22,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.2,
-                color: scheme.onSurface,
-              ),
-            ),
-            Text(
-              'Buddhist Welfare Program',
-              style: TextStyle(
-                fontSize: compact ? 11 : 12.5,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+    // Full standalone reference logo with "BUDDHIST" & "WELFARE" typography
+    final width = size * 2.55;
+    final height = size * 1.25;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: CustomPaint(
+        painter: _BwpHandsChakraPainter(
+          deepIndigo:
+              isDark ? BwpColors.cobaltLight : const Color(0xFF1B247A),
+          midPeriwinkle:
+              isDark ? const Color(0xFF818CF8) : const Color(0xFF6B77D8),
+          softLavender:
+              isDark ? const Color(0xFFC7D2FE) : const Color(0xFFB4BDF5),
+          textColor: textColor,
+          includeBannerLabels: true,
         ),
-      ],
+      ),
     );
   }
 }
 
-class _BwpEmblemPainter extends CustomPainter {
-  _BwpEmblemPainter({
-    required this.primaryColor,
-    required this.maroonColor,
-    required this.tealColor,
-    required this.goldHighlight,
+class _BwpHandsChakraPainter extends CustomPainter {
+  _BwpHandsChakraPainter({
+    required this.deepIndigo,
+    required this.midPeriwinkle,
+    required this.softLavender,
+    required this.textColor,
+    required this.includeBannerLabels,
   });
 
-  final Color primaryColor;
-  final Color maroonColor;
-  final Color tealColor;
-  final Color goldHighlight;
+  final Color deepIndigo;
+  final Color midPeriwinkle;
+  final Color softLavender;
+  final Color textColor;
+  final bool includeBannerLabels;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) / 2;
+    final cx = size.width * 0.50;
+    final cy = size.height * 0.50;
+    final wheelRadius = math.min(size.width * 0.145, size.height * 0.30);
+    final center = Offset(cx, cy);
 
-    // Rounded Sangha Maroon medallion backdrop
-    final bgPaint = Paint()
+    // Subtle soft aura behind chakra
+    final glowPaint = Paint()
+      ..color = softLavender.withValues(alpha: 0.25)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, wheelRadius * 1.18, glowPaint);
+
+    // Top-right curving hand cradling the Chakra
+    final topHandPath = Path()
+      ..moveTo(cx - wheelRadius * 0.28, cy - wheelRadius * 0.86)
+      ..cubicTo(
+        cx + wheelRadius * 0.25,
+        cy - wheelRadius * 1.78,
+        cx + wheelRadius * 1.18,
+        cy - wheelRadius * 1.48,
+        cx + wheelRadius * 1.65,
+        cy - wheelRadius * 0.55,
+      )
+      ..cubicTo(
+        cx + wheelRadius * 2.02,
+        cy + wheelRadius * 0.12,
+        cx + wheelRadius * 2.60,
+        cy + wheelRadius * 0.36,
+        cx + wheelRadius * 3.12,
+        cy + wheelRadius * 0.38,
+      )
+      ..cubicTo(
+        cx + wheelRadius * 2.35,
+        cy + wheelRadius * 0.62,
+        cx + wheelRadius * 1.62,
+        cy + wheelRadius * 0.45,
+        cx + wheelRadius * 1.18,
+        cy - wheelRadius * 0.10,
+      )
+      ..cubicTo(
+        cx + wheelRadius * 0.85,
+        cy - wheelRadius * 0.54,
+        cx + wheelRadius * 0.48,
+        cy - wheelRadius * 0.92,
+        cx - wheelRadius * 0.28,
+        cy - wheelRadius * 0.86,
+      )
+      ..close();
+
+    final topHandPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [maroonColor, const Color(0xFF47111F)],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, 0, size.width, size.height),
-        Radius.circular(radius * 0.56),
-      ),
-      bgPaint,
-    );
+        colors: [softLavender, midPeriwinkle, deepIndigo],
+      ).createShader(topHandPath.getBounds());
+    canvas.drawPath(topHandPath, topHandPaint);
 
-    // Outer Dharmachakra ring
-    final wheelRadius = radius * 0.62;
-    final ringPaint = Paint()
-      ..color = goldHighlight
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(2.0, radius * 0.09);
-    canvas.drawCircle(center, wheelRadius, ringPaint);
-
-    // 8 Noble Path spokes + rim finials
-    final spokePaint = Paint()
-      ..color = goldHighlight.withValues(alpha: 0.92)
-      ..strokeWidth = math.max(1.4, radius * 0.055)
-      ..strokeCap = StrokeCap.round;
-
-    final finialPaint = Paint()..color = primaryColor;
-    for (var i = 0; i < 8; i++) {
-      final angle = (i * math.pi) / 4;
-      final outer = Offset(
-        center.dx + math.cos(angle) * wheelRadius,
-        center.dy + math.sin(angle) * wheelRadius,
-      );
-      final finial = Offset(
-        center.dx + math.cos(angle) * (wheelRadius + radius * 0.11),
-        center.dy + math.sin(angle) * (wheelRadius + radius * 0.11),
-      );
-      canvas.drawLine(center, outer, spokePaint);
-      canvas.drawCircle(finial, math.max(1.6, radius * 0.055), finialPaint);
-    }
-
-    // Stylized 3-petal Lotus base in Bodhi Teal & Ivory
-    final lotusPath = Path()
-      ..moveTo(center.dx - radius * 0.36, center.dy + radius * 0.34)
-      ..quadraticBezierTo(
-        center.dx,
-        center.dy + radius * 0.58,
-        center.dx + radius * 0.36,
-        center.dy + radius * 0.34,
+    // Secondary inner fold of top hand
+    final topFoldPath = Path()
+      ..moveTo(cx + wheelRadius * 0.48, cy - wheelRadius * 1.05)
+      ..cubicTo(
+        cx + wheelRadius * 1.05,
+        cy - wheelRadius * 0.88,
+        cx + wheelRadius * 1.38,
+        cy - wheelRadius * 0.25,
+        cx + wheelRadius * 1.62,
+        cy + wheelRadius * 0.18,
       )
-      ..quadraticBezierTo(
-        center.dx,
-        center.dy + radius * 0.24,
-        center.dx - radius * 0.36,
-        center.dy + radius * 0.34,
+      ..cubicTo(
+        cx + wheelRadius * 1.25,
+        cy + wheelRadius * 0.08,
+        cx + wheelRadius * 0.88,
+        cy - wheelRadius * 0.50,
+        cx + wheelRadius * 0.48,
+        cy - wheelRadius * 1.05,
       )
       ..close();
-    canvas.drawPath(lotusPath, Paint()..color = tealColor);
+    canvas.drawPath(
+      topFoldPath,
+      Paint()..color = softLavender.withValues(alpha: 0.72),
+    );
 
-    // Inner glowing hub
-    canvas.drawCircle(center, radius * 0.19, Paint()..color = const Color(0xFFFAF7F2));
-    canvas.drawCircle(center, radius * 0.10, Paint()..color = primaryColor);
+    // Bottom-left curving hand cradling the Chakra
+    final bottomHandPath = Path()
+      ..moveTo(cx + wheelRadius * 0.28, cy + wheelRadius * 0.86)
+      ..cubicTo(
+        cx - wheelRadius * 0.25,
+        cy + wheelRadius * 1.78,
+        cx - wheelRadius * 1.18,
+        cy + wheelRadius * 1.48,
+        cx - wheelRadius * 1.65,
+        cy + wheelRadius * 0.55,
+      )
+      ..cubicTo(
+        cx - wheelRadius * 2.02,
+        cy - wheelRadius * 0.12,
+        cx - wheelRadius * 2.60,
+        cy - wheelRadius * 0.36,
+        cx - wheelRadius * 3.12,
+        cy - wheelRadius * 0.38,
+      )
+      ..cubicTo(
+        cx - wheelRadius * 2.35,
+        cy - wheelRadius * 0.62,
+        cx - wheelRadius * 1.62,
+        cy - wheelRadius * 0.45,
+        cx - wheelRadius * 1.18,
+        cy + wheelRadius * 0.10,
+      )
+      ..cubicTo(
+        cx - wheelRadius * 0.85,
+        cy + wheelRadius * 0.54,
+        cx - wheelRadius * 0.48,
+        cy + wheelRadius * 0.92,
+        cx + wheelRadius * 0.28,
+        cy + wheelRadius * 0.86,
+      )
+      ..close();
+
+    final bottomHandPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomRight,
+        end: Alignment.topLeft,
+        colors: [softLavender, midPeriwinkle, deepIndigo],
+      ).createShader(bottomHandPath.getBounds());
+    canvas.drawPath(bottomHandPath, bottomHandPaint);
+
+    // Secondary inner fold of bottom hand
+    final bottomFoldPath = Path()
+      ..moveTo(cx - wheelRadius * 0.48, cy + wheelRadius * 1.05)
+      ..cubicTo(
+        cx - wheelRadius * 1.05,
+        cy + wheelRadius * 0.88,
+        cx - wheelRadius * 1.38,
+        cy + wheelRadius * 0.25,
+        cx - wheelRadius * 1.62,
+        cy - wheelRadius * 0.18,
+      )
+      ..cubicTo(
+        cx - wheelRadius * 1.25,
+        cy - wheelRadius * 0.08,
+        cx - wheelRadius * 0.88,
+        cy + wheelRadius * 0.50,
+        cx - wheelRadius * 0.48,
+        cy + wheelRadius * 1.05,
+      )
+      ..close();
+    canvas.drawPath(
+      bottomFoldPath,
+      Paint()..color = softLavender.withValues(alpha: 0.72),
+    );
+
+    // Center 24-spoked Ashoka Chakra
+    final rimPaint = Paint()
+      ..color = deepIndigo
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.6, wheelRadius * 0.12);
+    canvas.drawCircle(center, wheelRadius, rimPaint);
+
+    final innerRimPaint = Paint()
+      ..color = deepIndigo.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, wheelRadius * 0.045);
+    canvas.drawCircle(center, wheelRadius * 0.88, innerRimPaint);
+
+    final spokePaint = Paint()
+      ..color = deepIndigo
+      ..strokeWidth = math.max(0.9, wheelRadius * 0.048)
+      ..strokeCap = StrokeCap.round;
+    final dotPaint = Paint()..color = deepIndigo;
+
+    const spokes = 24;
+    for (var i = 0; i < spokes; i++) {
+      final angle = (2 * math.pi / spokes) * i;
+      final end = Offset(
+        cx + wheelRadius * 0.92 * math.cos(angle),
+        cy + wheelRadius * 0.92 * math.sin(angle),
+      );
+      canvas.drawLine(center, end, spokePaint);
+
+      final halfAngle = angle + (math.pi / spokes);
+      final dotCenter = Offset(
+        cx + wheelRadius * 0.89 * math.cos(halfAngle),
+        cy + wheelRadius * 0.89 * math.sin(halfAngle),
+      );
+      canvas.drawCircle(dotCenter, math.max(0.7, wheelRadius * 0.036), dotPaint);
+    }
+
+    canvas.drawCircle(
+      center,
+      wheelRadius * 0.17,
+      Paint()..color = deepIndigo,
+    );
+
+    if (includeBannerLabels) {
+      final labelSize = math.max(8.5, size.height * 0.145);
+      final buddhistTp = TextPainter(
+        text: TextSpan(
+          text: 'BUDDHIST',
+          style: TextStyle(
+            color: textColor,
+            fontSize: labelSize,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      buddhistTp.paint(
+        canvas,
+        Offset(
+          math.max(0, cx - wheelRadius * 3.05),
+          math.max(0, cy - wheelRadius * 1.48),
+        ),
+      );
+
+      final welfareTp = TextPainter(
+        text: TextSpan(
+          text: 'WELFARE',
+          style: TextStyle(
+            color: textColor,
+            fontSize: labelSize,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      welfareTp.paint(
+        canvas,
+        Offset(
+          math.min(size.width - welfareTp.width, cx + wheelRadius * 0.92),
+          math.min(size.height - welfareTp.height, cy + wheelRadius * 0.86),
+        ),
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _BwpEmblemPainter oldDelegate) =>
-      oldDelegate.primaryColor != primaryColor ||
-      oldDelegate.maroonColor != maroonColor ||
-      oldDelegate.tealColor != tealColor;
+  bool shouldRepaint(covariant _BwpHandsChakraPainter oldDelegate) =>
+      oldDelegate.deepIndigo != deepIndigo ||
+      oldDelegate.textColor != textColor ||
+      oldDelegate.includeBannerLabels != includeBannerLabels;
 }

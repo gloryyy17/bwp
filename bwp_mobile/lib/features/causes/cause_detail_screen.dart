@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/bwp_models.dart';
 import '../../core/state/bwp_app_controller.dart';
 import '../../core/theme/bwp_colors.dart';
+import '../../core/utils/campaign_catalog.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/bwp_widgets.dart';
 import '../donations/donation_checkout_screen.dart';
@@ -51,10 +52,10 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
               children: [
                 const CircleAvatar(
                   radius: 24,
-                  backgroundColor: BwpColors.saffronSoft,
+                  backgroundColor: BwpColors.blueSoft,
                   child: Icon(
                     Icons.temple_buddhist_rounded,
-                    color: BwpColors.sanghaMaroon,
+                    color: BwpColors.royalBlue,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -69,9 +70,9 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                       Text(
                         org.registrationBadge,
                         style: const TextStyle(
-                          color: BwpColors.bodhiTeal,
+                          color: BwpColors.cobaltBlue,
                           fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -182,16 +183,14 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (resolvedImage != null)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 200,
-                      child: Image.network(
-                        resolvedImage,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 220,
+                    child: BwpCampaignImage(
+                      cause: cause,
+                      resolvedNetworkUrl: resolvedImage,
                     ),
+                  ),
                   Padding(
                     padding: const EdgeInsets.all(18),
                     child: Column(
@@ -201,15 +200,10 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         BwpStatusPill(
-                          label: cause.category,
-                          color: BwpColors.saffron,
+                          label: CampaignCatalog.displayCategoryLabel(cause),
+                          color: BwpColors.royalBlue,
                         ),
-                        BwpStatusPill(
-                          label: cause.status.apiValue,
-                          color: cause.status == CauseStatus.active
-                              ? BwpColors.success
-                              : BwpColors.warning,
-                        ),
+                        BwpStatusPill.cause(cause),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -243,9 +237,9 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                               cause.minAllocationPaise,
                             ),
                             style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: BwpColors.saffron,
-                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: BwpColors.royalBlue,
+                              fontSize: 15.5,
                             ),
                           ),
                         ],
@@ -264,15 +258,15 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
               child: ListTile(
                 contentPadding: const EdgeInsets.all(14),
                 leading: const CircleAvatar(
-                  backgroundColor: BwpColors.saffronSoft,
+                  backgroundColor: BwpColors.blueSoft,
                   child: Icon(
                     Icons.temple_buddhist_rounded,
-                    color: BwpColors.sanghaMaroon,
+                    color: BwpColors.royalBlue,
                   ),
                 ),
                 title: Text(
                   cause.organizationName ?? org.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(org.registrationBadge),
                 trailing: const Icon(Icons.chevron_right_rounded),
@@ -301,7 +295,7 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                             value: CurrencyFormatter.formatCompactPaise(
                               displayCollected,
                             ),
-                            color: BwpColors.bodhiTeal,
+                            color: BwpColors.royalBlue,
                           ),
                         ),
                         Expanded(
@@ -310,7 +304,7 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                             value: CurrencyFormatter.formatCompactPaise(
                               displayUtilized,
                             ),
-                            color: BwpColors.saffron,
+                            color: BwpColors.cobaltBlue,
                           ),
                         ),
                         Expanded(
@@ -319,7 +313,7 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                             value: CurrencyFormatter.formatCompactPaise(
                               displayRemaining,
                             ),
-                            color: BwpColors.sanghaMaroon,
+                            color: BwpColors.skyAccent,
                           ),
                         ),
                       ],
@@ -366,7 +360,7 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                               child: Text(
                                 rep.reportTitle,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 15,
                                 ),
                               ),
@@ -389,8 +383,8 @@ class _CauseDetailScreenState extends State<CauseDetailScreen> {
                             Text(
                               'Spent: ${CurrencyFormatter.formatPaise(rep.amountSpentPaise)}',
                               style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: BwpColors.bodhiTeal,
+                                fontWeight: FontWeight.w600,
+                                color: BwpColors.royalBlue,
                               ),
                             ),
                             Flexible(
@@ -440,7 +434,7 @@ class _OrgInfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: BwpColors.saffron),
+        Icon(icon, size: 18, color: BwpColors.royalBlue),
         const SizedBox(width: 8),
         Expanded(child: Text(text)),
       ],
@@ -469,12 +463,16 @@ class _FundMetric extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w900,
-            color: color,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
           ),
         ),
       ],

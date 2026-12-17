@@ -122,13 +122,23 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Official Maroon & Gold Header
+                // Official Blue Certificate Header
                 Container(
                   padding: const EdgeInsets.all(20),
-                  color: BwpColors.sanghaMaroon,
+                  color: BwpColors.royalBlue,
                   child: Row(
                     children: [
-                      const BwpLogo(size: 46),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const BwpLogo(size: 30, compact: true),
+                      ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -137,10 +147,10 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                             const Text(
                               'OFFICIAL SEVA CERTIFICATE',
                               style: TextStyle(
-                                color: BwpColors.saffronSoft,
+                                color: BwpColors.blueSoft,
                                 fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.9,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.6,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -148,8 +158,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                               _receiptNumber,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -157,7 +167,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                       ),
                       const Icon(
                         Icons.verified_rounded,
-                        color: BwpColors.bodhiTealLight,
+                        color: BwpColors.skyLight,
                         size: 28,
                       ),
                     ],
@@ -224,7 +234,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                               Text(
                                 CurrencyFormatter.formatPaise(a.amountPaise),
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -328,9 +338,9 @@ class _ReceiptRow extends StatelessWidget {
             child: Text(
               value,
               style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: highlight ? 17 : 13.5,
-                color: highlight ? BwpColors.bodhiTeal : null,
+                fontWeight: FontWeight.w600,
+                fontSize: highlight ? 16 : 13.5,
+                color: highlight ? BwpColors.royalBlue : null,
               ),
             ),
           ),

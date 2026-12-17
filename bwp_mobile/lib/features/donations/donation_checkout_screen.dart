@@ -13,7 +13,9 @@ import '../kyc/kyc_screen.dart';
 import 'receipt_screen.dart';
 
 class DonationCheckoutScreen extends StatefulWidget {
-  const DonationCheckoutScreen({super.key});
+  const DonationCheckoutScreen({super.key, this.initialCause});
+
+  final WelfareCause? initialCause;
 
   @override
   State<DonationCheckoutScreen> createState() => _DonationCheckoutScreenState();
@@ -61,7 +63,15 @@ class _DonationCheckoutScreenState extends State<DonationCheckoutScreen>
     final controller = context.read<BwpAppController>();
     final activeCauses =
         controller.causes.where((c) => c.status == CauseStatus.active).toList();
-    if (controller.basketPaise.isNotEmpty) {
+    if (widget.initialCause != null) {
+      final cause = widget.initialCause!;
+      final amt =
+          cause.minAllocationPaise > 50100 ? cause.minAllocationPaise : 50100;
+      setState(() {
+        _allocationsPaise[cause.id] = amt;
+        _customAmountCtrl.text = (amt / 100).toStringAsFixed(0);
+      });
+    } else if (controller.basketPaise.isNotEmpty) {
       setState(() {
         _allocationsPaise.addAll(controller.basketPaise);
         final total =
@@ -393,7 +403,7 @@ class _DonationCheckoutScreenState extends State<DonationCheckoutScreen>
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: isSelected
-                                      ? BwpColors.saffron
+                                      ? BwpColors.royalBlue
                                       : Theme.of(context).colorScheme.outline,
                                 ),
                               ),
@@ -410,7 +420,7 @@ class _DonationCheckoutScreenState extends State<DonationCheckoutScreen>
                                         child: Text(
                                           cause.title,
                                           style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
                                       ),
@@ -436,8 +446,8 @@ class _DonationCheckoutScreenState extends State<DonationCheckoutScreen>
                                               currentPaise,
                                             ),
                                             style: const TextStyle(
-                                              fontWeight: FontWeight.w900,
-                                              color: BwpColors.saffron,
+                                              fontWeight: FontWeight.w600,
+                                              color: BwpColors.royalBlue,
                                             ),
                                           ),
                                         ],
@@ -574,7 +584,7 @@ class _VerificationStatusCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               'Amount: ${CurrencyFormatter.formatPaise(intent.amountPaise)}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
             if (attempt?.providerOrderId != null) ...[
               const SizedBox(height: 4),

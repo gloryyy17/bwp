@@ -7,6 +7,7 @@ import '../config/app_config.dart';
 import '../models/bwp_models.dart';
 import '../network/api_client.dart';
 import '../storage/secure_storage.dart';
+import '../utils/campaign_catalog.dart';
 import 'bwp_repository.dart';
 
 /// Production & live FastAPI integration repository talking directly to
@@ -39,7 +40,11 @@ class LiveBwpRepository implements BwpRepository {
   @override
   Future<bool> checkBackendHealth() async {
     try {
-      final json = await _api.get('/health', authenticated: false);
+      final json = await _api.get(
+        '/health',
+        authenticated: false,
+        allowDiscovery: false,
+      );
       return json is Map<String, dynamic> && json['status'] == 'ok';
     } catch (_) {
       return false;
@@ -328,29 +333,60 @@ class LiveBwpRepository implements BwpRepository {
           final byId = {for (final b in summary.causeBreakdowns) b.causeId: b};
           causes = causes.map((c) {
             final b = byId[c.id];
-            if (b == null) return c;
+            final spec = CampaignCatalog.specForCategory(c.category, title: c.title);
             return c.copyWith(
-              collectedPaise: b.collectedPaise,
-              utilizedPaise: b.utilizedPaise,
-              targetPaise: b.goalPaise > 0 ? b.goalPaise : c.targetPaise,
-              imageUrl: b.imageUrl ?? c.imageUrl,
+              collectedPaise: b?.collectedPaise ?? c.collectedPaise,
+              utilizedPaise: b?.utilizedPaise ?? c.utilizedPaise,
+              targetPaise: (b != null && b.goalPaise > 0) ? b.goalPaise : c.targetPaise,
+              imageUrl: b?.imageUrl ?? c.imageUrl,
+              assetImagePath: c.assetImagePath ?? spec.assetPath,
+              categoryLabel: c.categoryLabel ?? spec.shortLabel,
             );
           }).toList();
         } catch (_) {
           // Keep causes even if transparency summary is unavailable
         }
-        return causes;
+        return _enrichWithMissingCategories(causes);
       }
       if (_config.allowDevMockTools) {
-        return await _tryFetchMockCauses();
+        final mockCauses = await _tryFetchMockCauses();
+        if (mockCauses.isNotEmpty) return _enrichWithMissingCategories(mockCauses);
       }
-      return causes;
+      return _enrichWithMissingCategories(causes);
     } on ApiException {
       if (_config.allowDevMockTools) {
-        return _tryFetchMockCauses();
+        return _enrichWithMissingCategories(await _tryFetchMockCauses());
       }
       rethrow;
     }
+  }
+
+  /// Ensures all 7 required campaign categories appear with structured metadata
+  /// and unique local images without fabricating any live collected amounts.
+  List<WelfareCause> _enrichWithMissingCategories(List<WelfareCause> live) {
+    final enriched = live.map((c) {
+      final spec = CampaignCatalog.specForCategory(c.category, title: c.title);
+      return c.copyWith(
+        assetImagePath: c.assetImagePath ?? spec.assetPath,
+        categoryLabel: c.categoryLabel ?? spec.shortLabel,
+      );
+    }).toList();
+
+    final presentCats = enriched
+        .map((c) => CampaignCatalog.specForCategory(c.category, title: c.title).id)
+        .toSet();
+
+    for (final template in CampaignCatalog.defaultStructuredCauses()) {
+      if (!presentCats.contains(template.category)) {
+        enriched.add(
+          template.copyWith(
+            collectedPaise: 0,
+            utilizedPaise: 0,
+          ),
+        );
+      }
+    }
+    return enriched;
   }
 
   Future<List<WelfareCause>> _tryFetchMockCauses() async {

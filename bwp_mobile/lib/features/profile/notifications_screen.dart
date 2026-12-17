@@ -44,19 +44,19 @@ class NotificationsScreen extends StatelessWidget {
                     leading: CircleAvatar(
                       backgroundColor: item.isRead
                           ? Theme.of(context).colorScheme.surfaceContainerHighest
-                          : BwpColors.saffronSoft,
+                          : BwpColors.blueSoft,
                       child: Icon(
                         Icons.notifications_active_outlined,
                         color: item.isRead
                             ? Theme.of(context).colorScheme.onSurfaceVariant
-                            : BwpColors.saffron,
+                            : BwpColors.royalBlue,
                       ),
                     ),
                     title: Text(
                       item.title,
                       style: TextStyle(
                         fontWeight:
-                            item.isRead ? FontWeight.w600 : FontWeight.w800,
+                            item.isRead ? FontWeight.w500 : FontWeight.w600,
                       ),
                     ),
                     subtitle: Text(

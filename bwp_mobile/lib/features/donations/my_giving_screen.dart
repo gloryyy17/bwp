@@ -49,9 +49,11 @@ class _MyGivingScreenState extends State<MyGivingScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [BwpColors.bodhiTeal, Color(0xFF0D4E48)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [BwpColors.royalBlue, BwpColors.cobaltBlue, BwpColors.skyAccent],
                 ),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
                 children: [
@@ -64,7 +66,7 @@ class _MyGivingScreenState extends State<MyGivingScreen> {
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -72,8 +74,8 @@ class _MyGivingScreenState extends State<MyGivingScreen> {
                           CurrencyFormatter.formatPaise(totalPaidPaise),
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -89,7 +91,7 @@ class _MyGivingScreenState extends State<MyGivingScreen> {
                   ),
                   const Icon(
                     Icons.workspace_premium_rounded,
-                    color: BwpColors.saffronLight,
+                    color: BwpColors.skyLight,
                     size: 42,
                   ),
                 ],
@@ -166,8 +168,8 @@ class _MyGivingScreenState extends State<MyGivingScreen> {
                             Text(
                               CurrencyFormatter.formatPaise(intent.amountPaise),
                               style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             BwpStatusPill.donation(intent.status),

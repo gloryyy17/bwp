@@ -133,9 +133,11 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [BwpColors.saffron, Color(0xFFB45309)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [BwpColors.royalBlue, BwpColors.cobaltBlue, BwpColors.skyAccent],
                 ),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,9 +149,9 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                         '₹1 / DAY DHAMMA SEVA',
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.7,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
                         ),
                       ),
                       Container(
@@ -166,7 +168,7 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
@@ -177,8 +179,8 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                     'Small Daily Compassion, Lasting Sangha Impact',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -220,7 +222,7 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                     borderRadius: BorderRadius.circular(18),
                     side: BorderSide(
                       color: selected
-                          ? BwpColors.saffron
+                          ? BwpColors.royalBlue
                           : Theme.of(context).colorScheme.outlineVariant,
                       width: selected ? 2 : 1,
                     ),
@@ -232,12 +234,12 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                           ? Icons.radio_button_checked_rounded
                           : Icons.radio_button_unchecked_rounded,
                       color: selected
-                          ? BwpColors.saffron
+                          ? BwpColors.royalBlue
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     title: Text(
                       p.title,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text('${p.subtitle}\n${p.impact}'),
                     isThreeLine: true,
@@ -258,7 +260,7 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                     'KYC Approval Needed for Mandates',
                     style: TextStyle(
                       color: Color(0xFF78350F),
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   trailing: TextButton(
@@ -327,7 +329,7 @@ class _OneRupeeSevaScreenState extends State<OneRupeeSevaScreen> {
                             Text(
                               '${CurrencyFormatter.formatPaise(m.amountPaise)} • ${m.frequency.label}',
                               style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                                 fontSize: 15,
                               ),
                             ),

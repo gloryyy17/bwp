@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -24,6 +26,10 @@ class _AuthScreenState extends State<AuthScreen> {
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  final _stateCtrl = TextEditingController();
+  final _countryCtrl = TextEditingController(text: 'India');
 
   bool _isRegisterMode = false;
   bool _obscurePassword = true;
@@ -36,6 +42,10 @@ class _AuthScreenState extends State<AuthScreen> {
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
     _passwordCtrl.dispose();
+    _addressCtrl.dispose();
+    _cityCtrl.dispose();
+    _stateCtrl.dispose();
+    _countryCtrl.dispose();
     super.dispose();
   }
 
@@ -79,8 +89,6 @@ class _AuthScreenState extends State<AuthScreen> {
     var picked = await controller.platformBridge.pickGoogleAccount();
     if (!mounted) return;
 
-    // Fallback dialog when no Android Google account picker result is returned
-    // (e.g. emulator without Google account or widget test).
     picked ??= await _askGoogleEmailFallback();
     if (picked == null || !mounted) return;
 
@@ -269,16 +277,42 @@ class _AuthScreenState extends State<AuthScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Connect to Person A\'s FastAPI backend. Physical phones on Wi-Fi should use your PC\'s LAN IP (e.g. http://192.168.1.15:8000).',
+              Text(
+                'Connect to the BWP FastAPI backend on the same Wi-Fi as your PC (active: ${controller.activeApiUrl}).',
               ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
+                runSpacing: 6,
                 children: [
                   ActionChip(
-                    label: const Text('Wi-Fi LAN'),
-                    onPressed: () => urlCtrl.text = 'http://192.168.1.15:8000',
+                    label: const Text('Auto-Find on Wi-Fi'),
+                    onPressed: testing
+                        ? null
+                        : () async {
+                            setDialogState(() {
+                              testing = true;
+                              healthMessage = 'Scanning Wi-Fi for BWP server...';
+                            });
+                            final found =
+                                await controller.autoDiscoverBackendUrl();
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                testing = false;
+                                if (found != null) {
+                                  urlCtrl.text = found;
+                                  healthMessage = 'Connected ($found)';
+                                } else {
+                                  healthMessage =
+                                      'No BWP server found on Wi-Fi.';
+                                }
+                              });
+                            }
+                          },
+                  ),
+                  ActionChip(
+                    label: const Text('USB (127.0.0.1)'),
+                    onPressed: () => urlCtrl.text = 'http://127.0.0.1:8000',
                   ),
                   ActionChip(
                     label: const Text('Emulator'),
@@ -289,9 +323,9 @@ class _AuthScreenState extends State<AuthScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: urlCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'FastAPI Base URL',
-                  hintText: 'http://192.168.1.15:8000',
+                  hintText: controller.config.apiBaseUrl,
                 ),
               ),
               if (healthMessage != null) ...[
@@ -299,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 Text(
                   healthMessage!,
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: healthMessage!.startsWith('Connected')
                         ? BwpColors.success
                         : BwpColors.error,
@@ -357,337 +391,554 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final controller = context.watch<BwpAppController>();
-    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Language & Server URL bar
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  SegmentedButton<BwpLanguage>(
-                    showSelectedIcon: false,
-                    segments: BwpLanguage.values
-                        .map(
-                          (lang) => ButtonSegment(
-                            value: lang,
-                            label: Text(lang.shortCode),
-                          ),
-                        )
-                        .toList(),
-                    selected: {controller.language},
-                    onSelectionChanged: (set) =>
-                        controller.setLanguage(set.first),
-                  ),
-                  TextButton.icon(
-                    onPressed: _openServerConnectionDialog,
-                    icon: Icon(
-                      controller.isDevMockActive
-                          ? Icons.science_rounded
-                          : Icons.dns_outlined,
-                      size: 18,
-                    ),
-                    label: Text(
-                      controller.isDevMockActive
-                          ? 'Dev Sandbox'
-                          : 'Server URL',
-                    ),
-                  ),
-                ],
+      body: Stack(
+        children: [
+          // Soft light-lavender/periwinkle gradient backdrop matching clean reference layout
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isDark
+                    ? const [Color(0xFF0B1120), Color(0xFF101B36)]
+                    : const [
+                        Color(0xFFE3E7FE),
+                        Color(0xFFEBEEFF),
+                        Color(0xFFDFE4FE),
+                      ],
               ),
-              const SizedBox(height: 16),
+            ),
+          ),
 
-              // Original BWP Hero Header
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      BwpColors.sanghaMaroon,
-                      Color(0xFF47111F),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
+          // Subtle circular Dharma wheel arcs in top-left and bottom-right corners
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _ChakraCornerWatermarkPainter(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.05)
+                      : const Color(0xFFA7B1F5).withValues(alpha: 0.40),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const BwpLogo(size: 56),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.appTitle,
-                      style: const TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.appTagline,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: BwpColors.saffronSoft,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _HeroBadge(
-                          icon: Icons.admin_panel_settings_outlined,
-                          label: 'Admin-Verified KYC',
+              ),
+            ),
+          ),
+
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    _isRegisterMode ? 24 : 52,
+                    24,
+                    28,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Centered Buddhist Welfare emblem at the top (long-press for server diagnostics)
+                      Center(
+                        child: GestureDetector(
+                          onLongPress: _openServerConnectionDialog,
+                          child: BwpLogo(size: _isRegisterMode ? 62 : 72),
                         ),
-                        _HeroBadge(
-                          icon: Icons.card_membership_outlined,
-                          label: 'Admin Referral Entry',
-                        ),
-                        _HeroBadge(
-                          icon: Icons.receipt_long_outlined,
-                          label: 'Audited Ledger',
+                      ),
+                      SizedBox(height: _isRegisterMode ? 20 : 32),
+
+                      // Left-aligned heading
+                      Text(
+                        _isRegisterMode ? '1. Personal Information' : 'Login',
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineMedium
+                            ?.copyWith(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      if (_isRegisterMode) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.createAccount,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: isDark
+                                ? BwpColors.cobaltLight
+                                : BwpColors.cobaltBlue,
+                          ),
                         ),
                       ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-              // Mode Switcher: Sign In vs Register with Referral Code
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ModeTab(
-                        label: l10n.signIn,
-                        selected: !_isRegisterMode,
-                        onTap: () => setState(() => _isRegisterMode = false),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: _ModeTab(
-                        label: l10n.createAccount,
-                        selected: _isRegisterMode,
-                        onTap: () => setState(() => _isRegisterMode = true),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Auth Form
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_isRegisterMode) ...[
-                          TextFormField(
-                            controller: _referralCtrl,
-                            textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(
-                              labelText: 'Admin Referral Code *',
-                              hintText: 'BWP-XXXXXXXX',
-                              helperText:
-                                  'Issued by an authorized BWP Administrator',
-                              prefixIcon: Icon(Icons.card_giftcard_rounded),
-                            ),
-                            validator: (v) {
-                              if (v == null || v.trim().length < 4) {
-                                return 'Admin referral code is required.';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _nameCtrl,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              labelText: 'Full Name *',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
-                            ),
-                            validator: (v) {
-                              if (v == null || v.trim().length < 2) {
-                                return 'Enter at least 2 characters.';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                        ],
-                        TextFormField(
-                          controller: _emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address *',
-                            prefixIcon: Icon(Icons.mail_outline_rounded),
-                          ),
-                          validator: (v) {
-                            if (v == null ||
-                                !v.contains('@') ||
-                                !v.contains('.')) {
-                              return 'Enter a valid email address.';
-                            }
-                            return null;
-                          },
-                        ),
-                        if (_isRegisterMode) ...[
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _phoneCtrl,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Mobile Number *',
-                              hintText: '+919876543210',
-                              prefixIcon: Icon(Icons.phone_outlined),
-                            ),
-                            validator: (v) {
-                              if (v == null || v.trim().isEmpty) {
-                                return 'Mobile number is mandatory.';
-                              }
-                              final digits =
-                                  v.replaceAll(RegExp(r'\D'), '');
-                              if (digits.length < 10 || digits.length > 15) {
-                                return 'Enter a valid 10 to 15 digit mobile number.';
-                              }
-                              return null;
-                            },
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _passwordCtrl,
-                          obscureText: _obscurePassword,
-                          onChanged: (v) {
-                            if (_isRegisterMode) {
-                              setState(() {
-                                _passwordScore =
-                                    PasswordValidator.strengthScore(v);
-                              });
-                            }
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'Password *',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
-                          ),
-                          validator: (v) {
-                            if (_isRegisterMode) {
-                              return PasswordValidator.validate(v);
-                            }
-                            if (v == null || v.isEmpty) {
-                              return 'Password is required.';
-                            }
-                            return null;
-                          },
-                        ),
-                        if (_isRegisterMode) ...[
-                          const SizedBox(height: 10),
-                          _PasswordStrengthPanel(
-                            score: _passwordScore,
-                            onSuggest: _suggestPassword,
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        FilledButton(
-                          onPressed: controller.isBusy ? null : _submit,
-                          child: controller.isBusy
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  _isRegisterMode
-                                      ? l10n.createAccount
-                                      : l10n.signIn,
-                                ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
+                      Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Expanded(child: Divider()),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              child: Text(
-                                'OR',
-                                style: Theme.of(context).textTheme.bodySmall,
+                            if (_isRegisterMode) ...[
+                              const _ReferenceFieldLabel(label: 'Referral Code'),
+                              _WhiteFieldBox(
+                                child: TextFormField(
+                                  controller: _referralCtrl,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization:
+                                      TextCapitalization.characters,
+                                  decoration: _cleanFieldDecoration(
+                                    context,
+                                    hintText: 'Referral Code (Admin Issued)',
+                                  ),
+                                  validator: (v) {
+                                    if (v == null || v.trim().length < 4) {
+                                      return 'Admin referral code is required.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const _ReferenceFieldLabel(label: 'Name'),
+                              _WhiteFieldBox(
+                                child: TextFormField(
+                                  controller: _nameCtrl,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: _cleanFieldDecoration(
+                                    context,
+                                    hintText: 'Name',
+                                  ),
+                                  validator: (v) {
+                                    if (v == null || v.trim().length < 2) {
+                                      return 'Enter at least 2 characters.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            const _ReferenceFieldLabel(label: 'Email'),
+                            _WhiteFieldBox(
+                              child: TextFormField(
+                                controller: _emailCtrl,
+                                textInputAction: TextInputAction.next,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: _cleanFieldDecoration(
+                                  context,
+                                  hintText: 'Email',
+                                ),
+                                validator: (v) {
+                                  if (v == null ||
+                                      !v.contains('@') ||
+                                      !v.contains('.')) {
+                                    return 'Enter a valid email address.';
+                                  }
+                                  return null;
+                                },
                               ),
                             ),
-                            const Expanded(child: Divider()),
+                            if (_isRegisterMode) ...[
+                              const SizedBox(height: 14),
+                              const _ReferenceFieldLabel(
+                                label: 'Mobile Number *',
+                              ),
+                              _WhiteFieldBox(
+                                child: TextFormField(
+                                  controller: _phoneCtrl,
+                                  textInputAction: TextInputAction.next,
+                                  keyboardType: TextInputType.phone,
+                                  decoration: _cleanFieldDecoration(
+                                    context,
+                                    hintText: '+919876543210',
+                                  ),
+                                  validator: (v) {
+                                    if (v == null || v.trim().isEmpty) {
+                                      return 'Mobile number is mandatory.';
+                                    }
+                                    final digits =
+                                        v.replaceAll(RegExp(r'\D'), '');
+                                    if (digits.length < 10 ||
+                                        digits.length > 15) {
+                                      return 'Enter a valid 10 to 15 digit mobile number.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            const _ReferenceFieldLabel(label: 'Password'),
+                            _WhiteFieldBox(
+                              child: TextFormField(
+                                controller: _passwordCtrl,
+                                obscureText: _obscurePassword,
+                                textInputAction: _isRegisterMode
+                                    ? TextInputAction.next
+                                    : TextInputAction.done,
+                                onFieldSubmitted: (_) {
+                                  if (!_isRegisterMode && !controller.isBusy) {
+                                    _submit();
+                                  }
+                                },
+                                onChanged: (v) {
+                                  if (_isRegisterMode) {
+                                    setState(() {
+                                      _passwordScore =
+                                          PasswordValidator.strengthScore(v);
+                                    });
+                                  }
+                                },
+                                decoration: _cleanFieldDecoration(
+                                  context,
+                                  hintText: 'Password',
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(
+                                      () =>
+                                          _obscurePassword = !_obscurePassword,
+                                    ),
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                      color: BwpColors.royalBlue,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                                validator: (v) {
+                                  if (_isRegisterMode) {
+                                    return PasswordValidator.validate(v);
+                                  }
+                                  if (v == null || v.isEmpty) {
+                                    return 'Password is required.';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            if (_isRegisterMode) ...[
+                              const SizedBox(height: 10),
+                              _PasswordStrengthPanel(
+                                score: _passwordScore,
+                                onSuggest: _suggestPassword,
+                              ),
+                              const SizedBox(height: 10),
+                              const _ReferenceFieldLabel(label: 'Address'),
+                              _WhiteFieldBox(
+                                child: TextFormField(
+                                  controller: _addressCtrl,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  decoration: _cleanFieldDecoration(
+                                    context,
+                                    hintText: 'Address',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const _ReferenceFieldLabel(label: 'City'),
+                              _WhiteFieldBox(
+                                child: TextFormField(
+                                  controller: _cityCtrl,
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: _cleanFieldDecoration(
+                                    context,
+                                    hintText: 'City',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const _ReferenceFieldLabel(
+                                          label: 'State',
+                                        ),
+                                        _WhiteFieldBox(
+                                          child: TextFormField(
+                                            controller: _stateCtrl,
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            textCapitalization:
+                                                TextCapitalization.words,
+                                            decoration: _cleanFieldDecoration(
+                                              context,
+                                              hintText: 'State',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const _ReferenceFieldLabel(
+                                          label: 'Country',
+                                        ),
+                                        _WhiteFieldBox(
+                                          child: TextFormField(
+                                            controller: _countryCtrl,
+                                            textInputAction:
+                                                TextInputAction.done,
+                                            textCapitalization:
+                                                TextCapitalization.words,
+                                            decoration: _cleanFieldDecoration(
+                                              context,
+                                              hintText: 'Country',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 22),
+
+                            // Full-width deep blue Login / Register CTA button
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: BwpColors.royalBlue
+                                        .withValues(alpha: 0.24),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 5),
+                                  ),
+                                ],
+                              ),
+                              child: FilledButton(
+                                onPressed: controller.isBusy ? null : _submit,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: BwpColors.royalBlue,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(48),
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: controller.isBusy
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        _isRegisterMode
+                                            ? l10n.createAccount
+                                            : 'Login',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+
+                            // Register / Login toggle immediately below CTA button
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  _isRegisterMode
+                                      ? 'Already a member? '
+                                      : 'Not a member ? ',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? BwpColors.darkTextPrimary
+                                        : BwpColors.lightTextPrimary,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => setState(
+                                    () => _isRegisterMode = !_isRegisterMode,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                      horizontal: 2,
+                                    ),
+                                    child: Text(
+                                      _isRegisterMode
+                                          ? 'Login'
+                                          : 'Register Now',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? BwpColors.cobaltLight
+                                            : BwpColors.royalBlue,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Preserved Google Sign-In & OTP Verification subtly below
+                            OutlinedButton.icon(
+                              onPressed: controller.isBusy
+                                  ? null
+                                  : _handleGoogleSignIn,
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: isDark
+                                    ? BwpColors.darkSurface
+                                    : Colors.white.withValues(alpha: 0.85),
+                                foregroundColor: isDark
+                                    ? BwpColors.darkTextPrimary
+                                    : BwpColors.royalBlue,
+                                minimumSize: const Size.fromHeight(44),
+                                side: BorderSide(
+                                  color: BwpColors.royalBlue
+                                      .withValues(alpha: 0.18),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.g_mobiledata_rounded,
+                                size: 24,
+                              ),
+                              label: Text(l10n.googleSignIn),
+                            ),
+                            const SizedBox(height: 4),
+                            TextButton.icon(
+                              onPressed: () {
+                                showModalBottomSheet<bool>(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  builder: (_) => OtpVerificationSheet(
+                                    initialDestination: _emailCtrl.text.trim(),
+                                    initialPurpose:
+                                        OtpPurpose.emailVerification,
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.sms_outlined, size: 16),
+                              label: Text(l10n.verifyOtp),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed:
-                              controller.isBusy ? null : _handleGoogleSignIn,
-                          icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
-                          label: Text(l10n.googleSignIn),
-                        ),
-                        const SizedBox(height: 6),
-                        TextButton.icon(
-                          onPressed: () {
-                            showModalBottomSheet<bool>(
-                              context: context,
-                              isScrollControlled: true,
-                              builder: (_) => OtpVerificationSheet(
-                                initialDestination: _emailCtrl.text.trim(),
-                                initialPurpose: OtpPurpose.emailVerification,
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.sms_outlined, size: 18),
-                          label: Text(l10n.verifyOtp),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Text(
-                'Connected API: ${controller.activeApiUrl}',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _cleanFieldDecoration(
+    BuildContext context, {
+    required String hintText,
+    Widget? suffixIcon,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: TextStyle(
+        fontSize: 13.5,
+        color: isDark ? BwpColors.darkTextSecondary : const Color(0xFF64748B),
+        fontWeight: FontWeight.w400,
+      ),
+      filled: true,
+      fillColor: isDark ? BwpColors.darkSurface : Colors.white,
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: BwpColors.royalBlue, width: 1.4),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: BwpColors.error, width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: BwpColors.error, width: 1.4),
+      ),
+    );
+  }
+}
+
+class _ReferenceFieldLabel extends StatelessWidget {
+  const _ReferenceFieldLabel({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 5),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: isDark ? BwpColors.cobaltLight : BwpColors.royalBlue,
         ),
       ),
+    );
+  }
+}
+
+class _WhiteFieldBox extends StatelessWidget {
+  const _WhiteFieldBox({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: BwpColors.royalBlue.withValues(alpha: 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: child,
     );
   }
 }
@@ -706,7 +957,7 @@ class _PasswordStrengthPanel extends StatelessWidget {
     final color = switch (score) {
       <= 2 => BwpColors.error,
       3 => BwpColors.warning,
-      4 => BwpColors.saffron,
+      4 => BwpColors.cobaltBlue,
       _ => BwpColors.success,
     };
     final label = switch (score) {
@@ -724,11 +975,11 @@ class _PasswordStrengthPanel extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
             value: score / 5.0,
-            minHeight: 6,
+            minHeight: 5,
             color: color,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -737,7 +988,7 @@ class _PasswordStrengthPanel extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: score == 0 ? null : color,
                 ),
               ),
@@ -754,82 +1005,50 @@ class _PasswordStrengthPanel extends StatelessWidget {
   }
 }
 
-class _HeroBadge extends StatelessWidget {
-  const _HeroBadge({required this.icon, required this.label});
-  final IconData icon;
-  final String label;
+/// Subtle circular Dharma wheel corner arcs in top-left and bottom-right corners.
+class _ChakraCornerWatermarkPainter extends CustomPainter {
+  const _ChakraCornerWatermarkPainter({required this.color});
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: BwpColors.saffronLight),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    _drawWheel(canvas, Offset(size.width * 0.08, size.height * 0.06), 195);
+    _drawWheel(canvas, Offset(size.width * 0.94, size.height * 0.94), 195);
   }
-}
 
-class _ModeTab extends StatelessWidget {
-  const _ModeTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  void _drawWheel(Canvas canvas, Offset center, double radius) {
+    final rimPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 14;
+    canvas.drawCircle(center, radius, rimPaint);
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+    final spokePaint = Paint()
+      ..color = color
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round;
+
+    final dotPaint = Paint()..color = color;
+
+    const spokes = 20;
+    for (var i = 0; i < spokes; i++) {
+      final angle = (2 * math.pi / spokes) * i;
+      final end = Offset(
+        center.dx + (radius - 6) * math.cos(angle),
+        center.dy + (radius - 6) * math.sin(angle),
+      );
+      canvas.drawLine(center, end, spokePaint);
+
+      final halfAngle = angle + (math.pi / spokes);
+      final dotCenter = Offset(
+        center.dx + (radius - 10) * math.cos(halfAngle),
+        center.dy + (radius - 10) * math.sin(halfAngle),
+      );
+      canvas.drawCircle(dotCenter, 7, dotPaint);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-        decoration: BoxDecoration(
-          color: selected ? scheme.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(11),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: selected ? scheme.primary : scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
+  bool shouldRepaint(covariant _ChakraCornerWatermarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

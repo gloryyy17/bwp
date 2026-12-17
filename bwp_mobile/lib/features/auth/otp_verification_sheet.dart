@@ -105,7 +105,7 @@ class _OtpVerificationSheetState extends State<OtpVerificationSheet> {
         children: [
           Row(
             children: [
-              const Icon(Icons.mark_email_read_outlined, color: BwpColors.saffron),
+              const Icon(Icons.mark_email_read_outlined, color: BwpColors.royalBlue),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -186,7 +186,7 @@ class _OtpVerificationSheetState extends State<OtpVerificationSheet> {
                       Expanded(
                         child: Text(
                           'Dev Mock OTP Preview: ${_activeChallenge!.mockOtpPreview}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
                       ),
                       TextButton(

@@ -58,6 +58,7 @@ class AppLocalizations {
   String get appTagline => t('app_tagline');
   String get navHome => t('nav_home');
   String get navCauses => t('nav_causes');
+  String get navDonate => t('nav_donate');
   String get navGive => t('nav_give');
   String get navTransparency => t('nav_transparency');
   String get navProfile => t('nav_profile');
@@ -96,6 +97,11 @@ class AppLocalizations {
       'en': 'Causes',
       'mr': 'उपक्रम',
       'hi': 'अभियान',
+    },
+    'nav_donate': {
+      'en': 'Donate',
+      'mr': 'दान',
+      'hi': 'दान करें',
     },
     'nav_give': {
       'en': '₹1 Seva',

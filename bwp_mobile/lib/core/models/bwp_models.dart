@@ -434,10 +434,13 @@ class WelfareCause {
     this.organizationName,
     this.organizationLocation,
     this.imageUrl,
+    this.assetImagePath,
     this.categoryLabel,
     this.collectedPaise = 0,
     this.utilizedPaise = 0,
     this.targetPaise = 0,
+    this.isUrgent = false,
+    this.isFeatured = false,
   });
 
   final String id;
@@ -453,13 +456,27 @@ class WelfareCause {
   final String? organizationName;
   final String? organizationLocation;
   final String? imageUrl;
+  final String? assetImagePath;
   final String? categoryLabel;
   final int collectedPaise;
   final int utilizedPaise;
   final int targetPaise;
+  final bool isUrgent;
+  final bool isFeatured;
 
   int get remainingPaise =>
       collectedPaise > utilizedPaise ? collectedPaise - utilizedPaise : 0;
+
+  bool get isCompleted =>
+      status == CauseStatus.closed ||
+      (targetPaise > 0 && collectedPaise >= targetPaise);
+
+  String get displayStatusLabel {
+    if (isCompleted) return 'Completed';
+    if (isUrgent) return 'Urgent';
+    if (status == CauseStatus.paused) return 'Paused';
+    return 'Active';
+  }
 
   factory WelfareCause.fromJson(Map<String, dynamic> json) {
     return WelfareCause(
@@ -476,10 +493,13 @@ class WelfareCause {
       updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
           DateTime.now(),
       imageUrl: json['image_url']?.toString(),
+      assetImagePath: json['asset_image_path']?.toString(),
       categoryLabel: json['category_label']?.toString(),
       collectedPaise: (json['total_collected_paise'] as num?)?.toInt() ?? 0,
       utilizedPaise: (json['total_utilized_paise'] as num?)?.toInt() ?? 0,
       targetPaise: (json['goal_paise'] as num?)?.toInt() ?? 0,
+      isUrgent: json['is_urgent'] == true,
+      isFeatured: json['is_featured'] == true,
     );
   }
 
@@ -487,10 +507,13 @@ class WelfareCause {
     String? organizationName,
     String? organizationLocation,
     String? imageUrl,
+    String? assetImagePath,
     String? categoryLabel,
     int? collectedPaise,
     int? utilizedPaise,
     int? targetPaise,
+    bool? isUrgent,
+    bool? isFeatured,
   }) {
     return WelfareCause(
       id: id,
@@ -505,10 +528,13 @@ class WelfareCause {
       organizationName: organizationName ?? this.organizationName,
       organizationLocation: organizationLocation ?? this.organizationLocation,
       imageUrl: imageUrl ?? this.imageUrl,
+      assetImagePath: assetImagePath ?? this.assetImagePath,
       categoryLabel: categoryLabel ?? this.categoryLabel,
       collectedPaise: collectedPaise ?? this.collectedPaise,
       utilizedPaise: utilizedPaise ?? this.utilizedPaise,
       targetPaise: targetPaise ?? this.targetPaise,
+      isUrgent: isUrgent ?? this.isUrgent,
+      isFeatured: isFeatured ?? this.isFeatured,
     );
   }
 }

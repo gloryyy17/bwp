@@ -7,6 +7,7 @@ import '../config/app_config.dart';
 import '../l10n/app_localizations.dart';
 import '../models/bwp_models.dart';
 import '../network/api_client.dart';
+import '../network/server_discovery.dart';
 import '../platform/android_platform_bridge.dart';
 import '../services/bwp_repository.dart';
 import '../services/dev_mock_bwp_repository.dart';
@@ -24,6 +25,8 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
       baseUrl: config.apiBaseUrl,
       tokenStorage: tokenStorage,
       onSessionExpired: _handleSessionExpired,
+      onDiscoverServer:
+          repositoryOverride == null ? _discoverAndSaveServer : null,
     );
     _liveRepo = LiveBwpRepository(
       apiClient: _apiClient,
@@ -54,7 +57,7 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
   bool _isOffline = false;
   String? _errorMessage;
 
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.light;
   BwpLanguage _language = BwpLanguage.en;
   String _customApiUrl = '';
   String _customUpiVpa = '';
@@ -71,6 +74,7 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
 
   // Multi-cause basket: causeId -> amount in paise
   final Map<String, int> _basketPaise = {};
+  String _selectedCategoryFilter = 'ALL';
 
   // ₹1/day Seva local check-in days (ISO date YYYY-MM-DD)
   final Set<String> _sevaCheckInDates = {};
@@ -121,6 +125,19 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, int> get basketPaise => Map.unmodifiable(_basketPaise);
   int get basketTotalPaise =>
       _basketPaise.values.fold<int>(0, (sum, value) => sum + value);
+  String get selectedCategoryFilter => _selectedCategoryFilter;
+
+  void setCategoryFilter(String category) {
+    _selectedCategoryFilter = category;
+    notifyListeners();
+  }
+
+  void prepareCauseDonation(WelfareCause cause) {
+    final amount =
+        cause.minAllocationPaise > 50100 ? cause.minAllocationPaise : 50100;
+    _basketPaise[cause.id] = amount;
+    notifyListeners();
+  }
 
   Set<String> get sevaCheckInDates => Set.unmodifiable(_sevaCheckInDates);
   int get sevaStreakDays => _sevaCheckInDates.length;
@@ -166,17 +183,25 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final themeRaw = prefs.getString('bwp_theme_mode');
+      final themeRaw = prefs.getString('bwp_theme_mode_v2');
       _themeMode = switch (themeRaw) {
-        'light' => ThemeMode.light,
         'dark' => ThemeMode.dark,
-        _ => ThemeMode.system,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.light,
       };
       _language = BwpLanguage.fromCode(prefs.getString('bwp_language'));
-      _customApiUrl = prefs.getString('bwp_api_url') ?? '';
+      final savedApi = prefs.getString('bwp_api_url') ?? '';
+      _customApiUrl = (savedApi == 'http://192.168.29.175:8000' ||
+              savedApi == 'http://192.168.1.15:8000')
+          ? ''
+          : savedApi;
       _customUpiVpa = prefs.getString('bwp_upi_vpa') ?? '';
       if (_customApiUrl.isNotEmpty) {
         _apiClient.updateBaseUrl(_customApiUrl);
+      }
+      if (_repositoryOverride == null &&
+          ServerDiscovery.isLocalOrPrivateUrl(activeApiUrl)) {
+        unawaited(_proactiveDiscoverIfLocal());
       }
       if (config.allowDevMockTools) {
         _useDevMockMode = prefs.getBool('bwp_dev_mock_mode') ?? false;
@@ -246,7 +271,7 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      'bwp_theme_mode',
+      'bwp_theme_mode_v2',
       switch (mode) {
         ThemeMode.light => 'light',
         ThemeMode.dark => 'dark',
@@ -283,6 +308,24 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> checkBackendHealth() => repo.checkBackendHealth();
+
+  Future<String?> autoDiscoverBackendUrl() => _discoverAndSaveServer();
+
+  Future<void> _proactiveDiscoverIfLocal() async {
+    if (await ServerDiscovery.verifyBwpHealth(activeApiUrl)) return;
+    await _discoverAndSaveServer();
+  }
+
+  Future<String?> _discoverAndSaveServer() async {
+    if (_repositoryOverride != null) return null;
+    final discovered = await ServerDiscovery.discover(
+      currentUrl: activeApiUrl,
+    );
+    if (discovered != null && discovered.isNotEmpty) {
+      await setApiBaseUrl(discovered);
+    }
+    return discovered;
+  }
 
   Future<void> setDevMockMode(bool enabled) async {
     if (!config.allowDevMockTools) return;

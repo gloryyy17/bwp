@@ -225,7 +225,7 @@ class _KycScreenState extends State<KycScreen> {
                         Icon(
                           Icons.lock_outline_rounded,
                           size: 16,
-                          color: BwpColors.bodhiTeal,
+                          color: BwpColors.royalBlue,
                         ),
                         SizedBox(width: 6),
                         Expanded(
@@ -233,7 +233,7 @@ class _KycScreenState extends State<KycScreen> {
                             'Private KYC vault: documents are hashed locally and never stored in public storage.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: BwpColors.bodhiTeal,
+                              color: BwpColors.royalBlue,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -416,7 +416,7 @@ class _KycScreenState extends State<KycScreen> {
                               Text(
                                 item.documentType.label,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               BwpStatusPill.kyc(item.status),

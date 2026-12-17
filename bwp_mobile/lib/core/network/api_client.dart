@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import '../storage/secure_storage.dart';
+import 'server_discovery.dart';
 
 /// Structured error mapped from Person A's FastAPI `_error_payload` contract.
 class ApiException implements Exception {
@@ -33,6 +34,7 @@ class BwpApiClient {
     required SecureTokenStorage tokenStorage,
     http.Client? httpClient,
     this.onSessionExpired,
+    this.onDiscoverServer,
   })  : _tokenStorage = tokenStorage,
         _http = httpClient ?? http.Client();
 
@@ -40,9 +42,11 @@ class BwpApiClient {
   final SecureTokenStorage _tokenStorage;
   final http.Client _http;
   final void Function()? onSessionExpired;
+  final Future<String?> Function()? onDiscoverServer;
   final Uuid _uuid = const Uuid();
 
   Completer<bool>? _refreshCompleter;
+  Completer<String?>? _discoveryCompleter;
 
   void updateBaseUrl(String newBaseUrl) {
     baseUrl = newBaseUrl.endsWith('/')
@@ -54,12 +58,14 @@ class BwpApiClient {
     String path, {
     Map<String, String>? queryParameters,
     bool authenticated = true,
+    bool allowDiscovery = true,
   }) {
     return _request(
       'GET',
       path,
       queryParameters: queryParameters,
       authenticated: authenticated,
+      allowDiscoveryRetry: allowDiscovery,
     );
   }
 
@@ -99,7 +105,14 @@ class BwpApiClient {
     Map<String, String>? extraHeaders,
     required bool authenticated,
     bool allowRetryAfterRefresh = true,
+    bool allowDiscoveryRetry = true,
   }) async {
+    final canAutoDiscover = allowDiscoveryRetry &&
+        onDiscoverServer != null &&
+        ServerDiscovery.isLocalOrPrivateUrl(baseUrl);
+    final requestTimeout = canAutoDiscover
+        ? const Duration(seconds: 5)
+        : const Duration(seconds: 15);
     final uri = Uri.parse('$baseUrl$path').replace(
       queryParameters: queryParameters?.isEmpty ?? true ? null : queryParameters,
     );
@@ -121,47 +134,32 @@ class BwpApiClient {
 
     http.Response response;
     try {
-      final encodedBody = body == null
-          ? null
-          : (body is String ? body : jsonEncode(body));
-
-      switch (method) {
-        case 'GET':
-          response = await _http.get(uri, headers: headers).timeout(
-                const Duration(seconds: 15),
-              );
-        case 'POST':
-          response = await _http
-              .post(uri, headers: headers, body: encodedBody)
-              .timeout(const Duration(seconds: 15));
-        case 'PATCH':
-          response = await _http
-              .patch(uri, headers: headers, body: encodedBody)
-              .timeout(const Duration(seconds: 15));
-        default:
-          throw UnsupportedError('Unsupported HTTP method $method');
+      response = await _sendHttp(
+        method: method,
+        uri: uri,
+        headers: headers,
+        encodedBody: body == null
+            ? null
+            : (body is String ? body : jsonEncode(body)),
+        timeout: requestTimeout,
+      );
+    } on ApiException catch (e) {
+      if (e.isNetworkError && canAutoDiscover) {
+        final discovered = await _discoverServer();
+        if (discovered != null && discovered.isNotEmpty) {
+          return _request(
+            method,
+            path,
+            queryParameters: queryParameters,
+            body: body,
+            extraHeaders: extraHeaders,
+            authenticated: authenticated,
+            allowRetryAfterRefresh: allowRetryAfterRefresh,
+            allowDiscoveryRetry: false,
+          );
+        }
       }
-    } on SocketException {
-      throw const ApiException(
-        statusCode: 0,
-        code: 'NETWORK_OFFLINE',
-        message: 'Cannot reach BWP server. Check your internet or API URL.',
-        isNetworkError: true,
-      );
-    } on TimeoutException {
-      throw const ApiException(
-        statusCode: 408,
-        code: 'TIMEOUT',
-        message: 'Server request timed out. Please try again.',
-        isNetworkError: true,
-      );
-    } on http.ClientException catch (e) {
-      throw ApiException(
-        statusCode: 0,
-        code: 'CLIENT_ERROR',
-        message: e.message,
-        isNetworkError: true,
-      );
+      rethrow;
     }
 
     if (response.statusCode == 401 &&
@@ -189,6 +187,74 @@ class BwpApiClient {
     }
 
     throw _parseError(response);
+  }
+
+  Future<http.Response> _sendHttp({
+    required String method,
+    required Uri uri,
+    required Map<String, String> headers,
+    required String? encodedBody,
+    required Duration timeout,
+  }) async {
+    try {
+      switch (method) {
+        case 'GET':
+          return await _http.get(uri, headers: headers).timeout(timeout);
+        case 'POST':
+          return await _http
+              .post(uri, headers: headers, body: encodedBody)
+              .timeout(timeout);
+        case 'PATCH':
+          return await _http
+              .patch(uri, headers: headers, body: encodedBody)
+              .timeout(timeout);
+        default:
+          throw UnsupportedError('Unsupported HTTP method $method');
+      }
+    } on SocketException {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_OFFLINE',
+        message: 'Cannot reach BWP server. Check your internet or API URL.',
+        isNetworkError: true,
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        statusCode: 408,
+        code: 'TIMEOUT',
+        message: 'Server request timed out. Please try again.',
+        isNetworkError: true,
+      );
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        statusCode: 0,
+        code: 'CLIENT_ERROR',
+        message: e.message,
+        isNetworkError: true,
+      );
+    }
+  }
+
+  Future<String?> _discoverServer() async {
+    if (_discoveryCompleter != null) {
+      return _discoveryCompleter!.future;
+    }
+    final completer = Completer<String?>();
+    _discoveryCompleter = completer;
+
+    try {
+      final found = await onDiscoverServer?.call();
+      if (found != null && found.isNotEmpty) {
+        updateBaseUrl(found);
+      }
+      completer.complete(found);
+      return found;
+    } catch (_) {
+      completer.complete(null);
+      return null;
+    } finally {
+      _discoveryCompleter = null;
+    }
   }
 
   Future<bool> _refreshSession() async {
