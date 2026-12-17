@@ -153,3 +153,74 @@ def test_production_settings_rejects_placeholder_or_mock_mode() -> None:
             ALLOWED_ORIGINS="https://app.bwp.example.org",
             MOCK_MODE=True,
         )
+
+
+def test_payment_webhook_secret_is_optional_when_payments_are_disabled() -> None:
+    """Webhook secret may be omitted in production while payment integration is disabled."""
+    settings = Settings(
+        ENVIRONMENT="production",
+        DATABASE_URL="postgresql+psycopg://u:p@localhost:5432/db",
+        SECRET_KEY="a" * 40,
+        PAYMENT_WEBHOOK_SECRET=None,
+        ALLOWED_ORIGINS="https://admin.bwp.example.org",
+        MOCK_MODE=False,
+    )
+
+    assert settings.PAYMENT_WEBHOOK_SECRET is None
+
+
+@pytest.mark.parametrize(
+    ("database_url", "expected_url"),
+    [
+        (
+            "postgresql://user:pass@db.example.org:5432/bwp",
+            "postgresql+psycopg://user:pass@db.example.org:5432/bwp",
+        ),
+        (
+            "postgres://user:pass@db.example.org:5432/bwp",
+            "postgresql+psycopg://user:pass@db.example.org:5432/bwp",
+        ),
+        (
+            "postgresql+psycopg://user:pass@db.example.org:5432/bwp",
+            "postgresql+psycopg://user:pass@db.example.org:5432/bwp",
+        ),
+    ],
+)
+def test_database_url_uses_psycopg_v3(database_url: str, expected_url: str) -> None:
+    """Normalize provider PostgreSQL URLs while preserving explicit psycopg v3 URLs."""
+    settings = Settings(
+        ENVIRONMENT="development",
+        DATABASE_URL=database_url,
+        SECRET_KEY="a" * 32,
+        PAYMENT_WEBHOOK_SECRET=None,
+        ALLOWED_ORIGINS="http://localhost:3000",
+    )
+
+    assert settings.DATABASE_URL == expected_url
+
+
+def test_payment_webhook_is_disabled_without_secret() -> None:
+    """Webhook endpoint fails closed when no payment signing secret is configured."""
+    disabled_payment_settings = Settings(
+        ENVIRONMENT="production",
+        DATABASE_URL="postgresql+psycopg://u:p@localhost:5432/prod",
+        SECRET_KEY="a" * 40,
+        PAYMENT_WEBHOOK_SECRET=None,
+        ALLOWED_ORIGINS="https://admin.bwp.example.org",
+        MOCK_MODE=False,
+    )
+    mock_session = MagicMock()
+
+    def override_get_db():
+        yield mock_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_settings] = lambda: disabled_payment_settings
+    try:
+        with TestClient(app) as client:
+            response = client.post("/api/v1/payments/webhooks/MOCK", content=b"{}")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json()["error"]["message"] == "Payment webhook secret is not configured."

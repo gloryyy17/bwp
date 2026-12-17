@@ -1,18 +1,21 @@
 """End-to-end integration tests for M1+ Auth, Referrals, KYC, Causes, Payments, Ledger & Audit."""
 
+import sys
 import uuid
 
 import pytest
+import scripts.create_admin as create_admin
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.security import compute_webhook_signature, hash_password
 from app.models.access import OTPPurpose, Role, UserRole
 from app.models.audit import AuditEvent
 from app.models.ledger import LedgerEntry
 from app.models.user import AccountStatus, KYCStatus, User
+from app.services.admin_bootstrap import create_initial_super_admin
 
 
 def _seed_user_with_roles(
@@ -194,10 +197,24 @@ def test_referrals_and_kyc_review_workflow(
         full_name="Reviewer",
         roles=("KYC_REVIEWER",),
     )
+    _seed_user_with_roles(
+        db_session,
+        email="super-admin@bwp.org",
+        full_name="Super Admin",
+        roles=("SUPER_ADMIN",),
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="admin@bwp.org",
+        full_name="Admin",
+        roles=("ADMIN",),
+    )
 
     ref_headers = _login_headers(api_client, "referrer@bwp.org")
     donor_headers = _login_headers(api_client, "donor@bwp.org")
-    rev_headers = _login_headers(api_client, "reviewer@bwp.org")
+    reviewer_headers = _login_headers(api_client, "reviewer@bwp.org")
+    admin_headers = _login_headers(api_client, "admin@bwp.org")
+    rev_headers = _login_headers(api_client, "super-admin@bwp.org")
 
     code_resp = api_client.post("/api/v1/referrals/codes", headers=ref_headers)
     assert code_resp.status_code == 201
@@ -243,9 +260,28 @@ def test_referrals_and_kyc_review_workflow(
     )
     assert sub_dup.status_code == 409
 
+    assert api_client.get("/api/v1/kyc/queue", headers=reviewer_headers).status_code == 403
+    assert api_client.get("/api/v1/kyc/queue", headers=admin_headers).status_code == 403
+
     queue = api_client.get("/api/v1/kyc/queue", headers=rev_headers)
     assert queue.status_code == 200
     assert len(queue.json()) == 1
+    assert queue.json()[0]["user_email"] == "donor@bwp.org"
+
+    reviewer_decision = api_client.post(
+        f"/api/v1/kyc/submissions/{sub_1_id}/review",
+        json={"action": "APPROVE", "remarks": "Not authorized"},
+        headers=reviewer_headers,
+    )
+    assert reviewer_decision.status_code == 403
+
+    review_detail = api_client.get(
+        f"/api/v1/kyc/submissions/{sub_1_id}",
+        headers=rev_headers,
+    )
+    assert review_detail.status_code == 200
+    assert review_detail.json()["document_reference"] == "kyc-vault/donor/pan-v1.enc"
+    assert review_detail.json()["user_full_name"] == "Donor"
 
     corr = api_client.post(
         f"/api/v1/kyc/submissions/{sub_1_id}/review",
@@ -275,6 +311,115 @@ def test_referrals_and_kyc_review_workflow(
     kyc_status = api_client.get("/api/v1/kyc/status", headers=donor_headers)
     assert kyc_status.status_code == 200
     assert kyc_status.json()["kyc_status"] == "APPROVED"
+
+
+def test_admin_dashboard_lists_users_and_referrals(
+    api_client: TestClient,
+    db_session: Session,
+) -> None:
+    """Verify dashboard aggregation and admin list response contracts."""
+    _seed_user_with_roles(
+        db_session,
+        email="dashboard-admin@bwp.org",
+        full_name="Admin",
+        roles=("ADMIN",),
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="dashboard-donor@bwp.org",
+        full_name="Donor",
+        roles=("DONOR",),
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="dashboard-applicant@bwp.org",
+        full_name="Applicant",
+        roles=("DONOR",),
+        kyc_status=KYCStatus.SUBMITTED,
+    )
+    admin_headers = _login_headers(api_client, "dashboard-admin@bwp.org")
+    donor_headers = _login_headers(api_client, "dashboard-donor@bwp.org")
+
+    cause = api_client.post(
+        "/api/v1/causes",
+        json={
+            "title": "Community Meals",
+            "description": "Provide daily meals for local families in need.",
+            "category": "food",
+            "min_allocation_paise": 100,
+        },
+        headers=admin_headers,
+    )
+    assert cause.status_code == 201
+
+    referral = api_client.post("/api/v1/referrals/codes", headers=donor_headers)
+    assert referral.status_code == 201
+
+    overview = api_client.get("/api/v1/admin/overview", headers=admin_headers)
+    assert overview.status_code == 200
+    assert overview.json()["total_users"] == 3
+    assert overview.json()["pending_kyc_count"] == 1
+    assert overview.json()["active_causes_count"] == 1
+    assert overview.json()["total_donated_paise"] == 0
+    statistics = api_client.get("/api/v1/admin/statistics?months=6", headers=admin_headers)
+    assert statistics.status_code == 200
+    assert len(statistics.json()["months"]) == 6
+    assert all(month["net_donations_paise"] == 0 for month in statistics.json()["months"])
+
+    users = api_client.get("/api/v1/admin/users", headers=admin_headers)
+    assert users.status_code == 200
+    assert users.json()["total"] == 3
+    assert any(user["email"] == "dashboard-admin@bwp.org" for user in users.json()["items"])
+
+    referrals = api_client.get("/api/v1/admin/referrals", headers=admin_headers)
+    assert referrals.status_code == 200
+    assert referrals.json()["total"] == 1
+    assert referrals.json()["items"][0]["owner_email"] == "dashboard-donor@bwp.org"
+    assert referrals.json()["items"][0]["code"] == referral.json()["code"]
+
+    forbidden = api_client.get("/api/v1/admin/users", headers=donor_headers)
+    assert forbidden.status_code == 403
+
+
+def test_initial_super_admin_bootstrap_is_one_time(db_session: Session) -> None:
+    """Allow a secure first-admin bootstrap but reject subsequent bootstrap attempts."""
+    admin = create_initial_super_admin(
+        db_session,
+        full_name="Initial Admin",
+        email="initial-admin@bwp.org",
+        password="StrongPassword123!",
+    )
+    assert admin.email == "initial-admin@bwp.org"
+
+    with pytest.raises(RuntimeError, match="SUPER_ADMIN account already exists"):
+        create_initial_super_admin(
+            db_session,
+            full_name="Second Admin",
+            email="second-admin@bwp.org",
+            password="StrongPassword123!",
+        )
+
+
+def test_production_admin_bootstrap_requires_explicit_confirmation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Production bootstrap requires an explicit command-line opt-in."""
+    monkeypatch.setattr(
+        create_admin,
+        "settings",
+        Settings(
+            ENVIRONMENT="production",
+            DATABASE_URL="postgresql+psycopg://u:p@localhost:5432/prod",
+            SECRET_KEY="a" * 40,
+            PAYMENT_WEBHOOK_SECRET=None,
+            ALLOWED_ORIGINS="https://admin.bwp.example.org",
+            MOCK_MODE=False,
+        ),
+    )
+    monkeypatch.setattr(sys, "argv", ["create_admin.py"])
+
+    with pytest.raises(SystemExit, match="--confirm-production"):
+        create_admin.main()
 
 
 def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
@@ -310,11 +455,19 @@ def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
         roles=("ADMIN",),
         kyc_status=KYCStatus.APPROVED,
     )
+    _seed_user_with_roles(
+        db_session,
+        email="super-admin-finance@bwp.org",
+        full_name="Super Admin",
+        roles=("SUPER_ADMIN",),
+        kyc_status=KYCStatus.APPROVED,
+    )
 
     org_headers = _login_headers(api_client, "org@bwp.org")
     unverified_headers = _login_headers(api_client, "unverified@bwp.org")
     donor_headers = _login_headers(api_client, "verified@bwp.org")
     admin_headers = _login_headers(api_client, "finance@bwp.org")
+    super_admin_headers = _login_headers(api_client, "super-admin-finance@bwp.org")
 
     # Organization creates a cause + status update + utilization report
     cause_resp = api_client.post(
@@ -343,10 +496,17 @@ def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
     assert report_resp.status_code == 201
     report_id = report_resp.json()["id"]
 
-    verify_rep = api_client.post(
+    unauthorized_verify = api_client.post(
         f"/api/v1/causes/utilization-reports/{report_id}/verify",
         json={"status": "VERIFIED"},
         headers=admin_headers,
+    )
+    assert unauthorized_verify.status_code == 403
+
+    verify_rep = api_client.post(
+        f"/api/v1/causes/utilization-reports/{report_id}/verify",
+        json={"status": "VERIFIED"},
+        headers=super_admin_headers,
     )
     assert verify_rep.status_code == 200
     assert verify_rep.json()["status"] == "VERIFIED"
@@ -410,6 +570,17 @@ def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
     attempt_id = attempt_data["id"]
     provider_order_id = attempt_data["provider_order_id"]
 
+    pending_certificate = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/certificate.pdf",
+        headers=donor_headers,
+    )
+    assert pending_certificate.status_code == 409
+    pending_receipt = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/receipt.pdf",
+        headers=donor_headers,
+    )
+    assert pending_receipt.status_code == 409
+
     # Webhook rejects invalid signature
     webhook_body = (
         f'{{"provider_order_id":"{provider_order_id}",'
@@ -438,6 +609,47 @@ def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
     assert wh_json["idempotent_replay"] is False
     assert wh_json["verified_payment_id"] is not None
     assert wh_json["ledger_entry_id"] is not None
+
+    verified_overview = api_client.get("/api/v1/admin/overview", headers=admin_headers)
+    assert verified_overview.status_code == 200
+    assert verified_overview.json()["total_donated_paise"] == 50000
+    verified_statistics = api_client.get("/api/v1/admin/statistics", headers=admin_headers)
+    assert verified_statistics.status_code == 200
+    assert (
+        sum(month["net_donations_paise"] for month in verified_statistics.json()["months"]) == 50000
+    )
+    assert (
+        sum(month["utilization_paise"] for month in verified_statistics.json()["months"]) == 50000
+    )
+
+    certificate = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/certificate.pdf",
+        headers=donor_headers,
+    )
+    assert certificate.status_code == 200
+    assert certificate.headers["content-type"] == "application/pdf"
+    assert certificate.content.startswith(b"%PDF-")
+    assert "attachment" in certificate.headers["content-disposition"]
+
+    receipt = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/receipt.pdf",
+        headers=donor_headers,
+    )
+    assert receipt.status_code == 200
+    assert receipt.headers["content-type"] == "application/pdf"
+    assert receipt.content.startswith(b"%PDF-")
+    assert "donation-receipt" in receipt.headers["content-disposition"]
+
+    foreign_certificate = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/certificate.pdf",
+        headers=unverified_headers,
+    )
+    assert foreign_certificate.status_code == 404
+    foreign_receipt = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/receipt.pdf",
+        headers=unverified_headers,
+    )
+    assert foreign_receipt.status_code == 404
 
     # Webhook replay must be idempotent
     replay_wh = api_client.post(
@@ -475,6 +687,25 @@ def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
     )
     assert refund_resp.status_code == 201
     assert refund_resp.json()["status"] == "SUCCEEDED"
+
+    refunded_certificate = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/certificate.pdf",
+        headers=donor_headers,
+    )
+    assert refunded_certificate.status_code == 409
+    refunded_receipt = api_client.get(
+        f"/api/v1/payments/attempts/{attempt_id}/receipt.pdf",
+        headers=donor_headers,
+    )
+    assert refunded_receipt.status_code == 409
+    refunded_overview = api_client.get("/api/v1/admin/overview", headers=admin_headers)
+    assert refunded_overview.status_code == 200
+    assert refunded_overview.json()["total_donated_paise"] == 0
+    refunded_statistics = api_client.get("/api/v1/admin/statistics", headers=admin_headers)
+    assert refunded_statistics.status_code == 200
+    assert sum(month["donations_paise"] for month in refunded_statistics.json()["months"]) == 50000
+    assert sum(month["refunds_paise"] for month in refunded_statistics.json()["months"]) == 50000
+    assert sum(month["net_donations_paise"] for month in refunded_statistics.json()["months"]) == 0
 
     ledger_resp = api_client.get("/api/v1/payments/ledger", headers=admin_headers)
     assert ledger_resp.status_code == 200

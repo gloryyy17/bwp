@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -43,6 +43,10 @@ from app.schemas.payment import (
     WebhookProcessResponse,
 )
 from app.services.audit import RequestContext, record_audit_event
+from app.services.certificate import (
+    create_donation_certificate_pdf,
+    create_donation_receipt_pdf,
+)
 from app.services.ledger import list_ledger_entries, post_adjustment_entry
 from app.services.payment import (
     create_payment_attempt,
@@ -53,6 +57,7 @@ from app.services.payment import (
     process_payment_webhook,
     update_recurring_mandate_status,
 )
+from app.services.payment_documents import get_verified_donation_document
 
 router = APIRouter(prefix="/payments", tags=["Payments & Ledger"])
 
@@ -100,6 +105,11 @@ async def handle_payment_webhook(
 ) -> WebhookProcessResponse:
     """Verify webhook signature in constant time and idempotently credit ledger."""
     raw_body = await request.body()
+    if settings.PAYMENT_WEBHOOK_SECRET is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Payment webhook secret is not configured.",
+        )
     secret = settings.PAYMENT_WEBHOOK_SECRET.get_secret_value()
     if not verify_webhook_signature(raw_body, x_webhook_signature, secret):
         record_audit_event(
@@ -136,6 +146,79 @@ async def handle_payment_webhook(
         payment_attempt_id=attempt.id,
         verified_payment_id=verified.id if verified else None,
         ledger_entry_id=ledger_entry.id if ledger_entry else None,
+    )
+
+
+@router.get(
+    "/attempts/{payment_attempt_id}/certificate.pdf",
+    summary="Download a donation acknowledgement for a verified payment",
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def download_donation_certificate(
+    payment_attempt_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Generate a certificate only for verified donations that have not been refunded."""
+    donation = get_verified_donation_document(
+        db,
+        payment_attempt_id=payment_attempt_id,
+        viewer=current_user,
+    )
+    pdf = create_donation_certificate_pdf(
+        certificate_id=f"BWP-{donation.verified_payment_id.hex[:16].upper()}",
+        donor_name=donation.donor_name,
+        amount_paise=donation.amount_paise,
+        currency=donation.currency,
+        verified_at=donation.verified_at.isoformat(),
+        verification_reference=donation.verification_reference,
+        cause_allocations=donation.cause_allocations,
+    )
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="BWP-donation-certificate-{donation.payment_attempt_id}.pdf"'
+            )
+        },
+    )
+
+
+@router.get(
+    "/attempts/{payment_attempt_id}/receipt.pdf",
+    summary="Download a standard receipt for a verified donation",
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def download_donation_receipt(
+    payment_attempt_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Generate a standard, non-tax donation receipt for a verified payment."""
+    donation = get_verified_donation_document(
+        db,
+        payment_attempt_id=payment_attempt_id,
+        viewer=current_user,
+    )
+    pdf = create_donation_receipt_pdf(
+        receipt_number=f"BWP-REC-{donation.verified_payment_id.hex[:16].upper()}",
+        donor_name=donation.donor_name,
+        amount_paise=donation.amount_paise,
+        currency=donation.currency,
+        received_at=donation.verified_at.isoformat(),
+        payment_method=donation.payment_method,
+        payment_reference=donation.verification_reference,
+        cause_allocations=donation.cause_allocations,
+    )
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="BWP-donation-receipt-{donation.payment_attempt_id}.pdf"'
+            )
+        },
     )
 
 

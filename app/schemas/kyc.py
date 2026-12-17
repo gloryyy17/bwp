@@ -51,6 +51,27 @@ class KYCSubmissionRead(BaseModel):
     reviewed_at: datetime | None
 
 
+class KYCQueueItemRead(BaseModel):
+    """KYC queue item enriched with the applicant's contact information."""
+
+    submission_id: uuid.UUID
+    user_id: uuid.UUID
+    user_full_name: str
+    user_email: str
+    document_type: KYCDocumentType
+    status: KYCStatus
+    submitted_at: datetime
+
+
+class KYCSubmissionReviewRead(KYCQueueItemRead):
+    """KYC review details available to authorized reviewers."""
+
+    user_kyc_status: KYCStatus
+    document_reference: str
+    reviewed_at: datetime | None
+    review_history: list["KYCReviewEventRead"]
+
+
 class KYCStatusResponse(BaseModel):
     """Current user's KYC status, latest submission, and review trail."""
 

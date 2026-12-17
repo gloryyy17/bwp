@@ -139,12 +139,12 @@ def create_utilization_report(
 @router.post(
     "/utilization-reports/{report_id}/verify",
     response_model=UtilizationReportRead,
-    summary="Verify or reject a utilization report (Reviewer / Admin)",
+    summary="Verify or reject a utilization report (Super Admin only)",
 )
 def review_utilization_report(
     report_id: uuid.UUID,
     payload: UtilizationReportVerifyRequest,
-    reviewer: User = Depends(require_roles("KYC_REVIEWER", "ADMIN", "SUPER_ADMIN")),
+    reviewer: User = Depends(require_roles("SUPER_ADMIN")),
     db: Session = Depends(get_db),
     context: RequestContext = Depends(get_request_context),
 ) -> UtilizationReportRead:
