@@ -92,7 +92,7 @@ export function LoginMfaPage({
             />
           </svg>
           <div>
-            <h2 style={{ margin: 0 }}>Super Admin Login</h2>
+            <h2 style={{ margin: 0 }}>Super Admin</h2>
             <div style={{ fontSize: 13, color: "#456073" }}>
               Buddhist Welfare Program — Admin MFA Sign-In
             </div>

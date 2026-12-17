@@ -10,9 +10,9 @@ afterEach(() => {
 });
 
 describe("Login heading", () => {
-  it("shows Super Admin Login", () => {
+  it("shows Super Admin", () => {
     render(<LoginMfaPage onAuthenticated={vi.fn()} allowPreview={false} />);
-    expect(screen.getByRole("heading", { name: "Super Admin Login" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Super Admin" })).toBeTruthy();
   });
 });
 
