@@ -55,7 +55,7 @@ export function ProgramsPage({ causes, loading, onNavigate }: ProgramsPageProps)
                   className="bwp-program-card"
                   style={
                     isSelected
-                      ? { borderColor: "#2878B9", boxShadow: "0 0 0 2px rgba(40,120,185,0.25)" }
+                      ? { borderColor: "#0407A0", boxShadow: "0 0 0 2px rgba(4,7,160,0.25)" }
                       : undefined
                   }
                 >

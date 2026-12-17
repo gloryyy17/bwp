@@ -5,20 +5,20 @@
    ========================================================================== */
 
 .bwp-public {
-  --bwp-navy: #164e83;
-  --bwp-navy-dark: #0f3961;
-  --bwp-blue: #2878b9;
-  --bwp-blue-hover: #1e6299;
-  --bwp-light-blue: #e8f3fc;
-  --bwp-off-white: #f7fafd;
+  --bwp-navy: #0407a0;
+  --bwp-navy-dark: #02046b;
+  --bwp-blue: #1a23c7;
+  --bwp-blue-hover: #0407a0;
+  --bwp-light-blue: #eceeff;
+  --bwp-off-white: #f7f8fe;
   --bwp-white: #ffffff;
   --bwp-gold: #d9b45b;
-  --bwp-text: #12263a;
-  --bwp-text-muted: #4a6278;
-  --bwp-border: #d5e5f4;
-  --bwp-shadow-sm: 0 4px 14px rgba(22, 78, 131, 0.06);
-  --bwp-shadow-md: 0 12px 32px rgba(22, 78, 131, 0.1);
-  --bwp-shadow-lg: 0 20px 48px rgba(15, 57, 97, 0.14);
+  --bwp-text: #0b0e36;
+  --bwp-text-muted: #424874;
+  --bwp-border: #d0d4f7;
+  --bwp-shadow-sm: 0 4px 14px rgba(4, 7, 160, 0.07);
+  --bwp-shadow-md: 0 12px 32px rgba(4, 7, 160, 0.12);
+  --bwp-shadow-lg: 0 20px 48px rgba(4, 7, 160, 0.16);
   --bwp-radius: 16px;
   --bwp-radius-sm: 10px;
 
@@ -449,9 +449,9 @@
   inset: 0;
   background: linear-gradient(
     95deg,
-    rgba(15, 57, 97, 0.88) 0%,
-    rgba(22, 78, 131, 0.72) 52%,
-    rgba(22, 78, 131, 0.35) 100%
+    rgba(2, 4, 107, 0.9) 0%,
+    rgba(4, 7, 160, 0.74) 52%,
+    rgba(4, 7, 160, 0.38) 100%
   );
 }
 
@@ -1048,7 +1048,7 @@
   left: 20px;
   right: 20px;
   bottom: 20px;
-  background: rgba(22, 78, 131, 0.92);
+  background: rgba(4, 7, 160, 0.92);
   color: var(--bwp-white);
   padding: 16px 20px;
   border-radius: var(--bwp-radius-sm);
@@ -1194,7 +1194,7 @@
   position: absolute;
   inset: auto 0 0 0;
   padding: 24px 16px 14px;
-  background: linear-gradient(to top, rgba(15, 57, 97, 0.88), transparent);
+  background: linear-gradient(to top, rgba(2, 4, 107, 0.88), transparent);
   color: var(--bwp-white);
 }
 
@@ -1265,7 +1265,7 @@
   position: absolute;
   inset: auto 0 0 0;
   padding: 18px 12px 10px;
-  background: linear-gradient(to top, rgba(15, 57, 97, 0.9), transparent);
+  background: linear-gradient(to top, rgba(2, 4, 107, 0.9), transparent);
   color: #ffffff;
   font-size: 0.82rem;
   font-weight: 600;
@@ -1436,9 +1436,9 @@
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(22, 78, 131, 0.92) 0%,
-    rgba(22, 78, 131, 0.78) 60%,
-    rgba(40, 120, 185, 0.65) 100%
+    rgba(2, 4, 107, 0.92) 0%,
+    rgba(4, 7, 160, 0.8) 60%,
+    rgba(26, 35, 199, 0.65) 100%
   );
 }
 
@@ -1639,8 +1639,8 @@
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(15, 57, 97, 0.9) 0%,
-    rgba(22, 78, 131, 0.78) 100%
+    rgba(2, 4, 107, 0.92) 0%,
+    rgba(4, 7, 160, 0.8) 100%
   );
 }
 
