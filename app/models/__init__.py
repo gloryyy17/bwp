@@ -10,7 +10,13 @@ from app.models.cause import (
     UtilizationReportStatus,
 )
 from app.models.donation import DonationAllocation, DonationIntent, DonationIntentStatus
-from app.models.kyc import KYCDocumentType, KYCReviewAction, KYCReviewEvent, KYCSubmission
+from app.models.kyc import (
+    KYCDocument,
+    KYCDocumentType,
+    KYCReviewAction,
+    KYCReviewEvent,
+    KYCSubmission,
+)
 from app.models.ledger import LedgerEntry, LedgerEntryType
 from app.models.payment import (
     MandateFrequency,
@@ -43,6 +49,7 @@ __all__ = [
     "KYCReviewAction",
     "KYCReviewEvent",
     "KYCStatus",
+    "KYCDocument",
     "KYCSubmission",
     "LedgerEntry",
     "LedgerEntryType",

@@ -1,21 +1,31 @@
 """End-to-end integration tests for M1+ Auth, Referrals, KYC, Causes, Payments, Ledger & Audit."""
 
+import json
 import sys
 import uuid
+from io import BytesIO
+from pathlib import Path
 
+import httpx
 import pytest
 import scripts.create_admin as create_admin
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from reportlab.pdfgen import canvas
+from sqlalchemy import Select, event, select
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import ORMExecuteState, Session
 
+from app.api.v1.kyc import get_kyc_storage
 from app.core.config import Settings, get_settings
 from app.core.security import compute_webhook_signature, hash_password
+from app.main import app
 from app.models.access import OTPPurpose, Role, UserRole
 from app.models.audit import AuditEvent
+from app.models.kyc import KYCSubmission
 from app.models.ledger import LedgerEntry
 from app.models.user import AccountStatus, KYCStatus, User
 from app.services.admin_bootstrap import create_initial_super_admin
+from app.services.kyc_storage import KYCObjectStorage
 
 
 def _seed_user_with_roles(
@@ -280,7 +290,7 @@ def test_referrals_and_kyc_review_workflow(
         headers=rev_headers,
     )
     assert review_detail.status_code == 200
-    assert review_detail.json()["document_reference"] == "kyc-vault/donor/pan-v1.enc"
+    assert review_detail.json()["document_reference"] == "LEGACY_REFERENCE_REDACTED"
     assert review_detail.json()["user_full_name"] == "Donor"
 
     corr = api_client.post(
@@ -311,6 +321,193 @@ def test_referrals_and_kyc_review_workflow(
     kyc_status = api_client.get("/api/v1/kyc/status", headers=donor_headers)
     assert kyc_status.status_code == 200
     assert kyc_status.json()["kyc_status"] == "APPROVED"
+
+
+def test_kyc_review_locks_submission_row(
+    api_client: TestClient,
+    db_session: Session,
+) -> None:
+    """Review query requests a PostgreSQL row lock before applying a decision."""
+    _seed_user_with_roles(
+        db_session, email="lock-applicant@bwp.org", full_name="Applicant", roles=("DONOR",)
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="lock-reviewer@bwp.org",
+        full_name="Reviewer",
+        roles=("SUPER_ADMIN",),
+    )
+    applicant_headers = _login_headers(api_client, "lock-applicant@bwp.org")
+    reviewer_headers = _login_headers(api_client, "lock-reviewer@bwp.org")
+
+    submission_response = api_client.post(
+        "/api/v1/kyc/submissions",
+        json={"document_type": "PAN", "document_reference": "opaque-reference-1"},
+        headers=applicant_headers,
+    )
+    assert submission_response.status_code == 201
+    submission_id = submission_response.json()["id"]
+
+    locked_queries: list[str] = []
+
+    def capture_kyc_select(execute_state: ORMExecuteState) -> None:
+        statement = execute_state.statement
+        if not isinstance(statement, Select):
+            return
+        descriptions = statement.column_descriptions
+        if any(description.get("entity") is KYCSubmission for description in descriptions):
+            locked_queries.append(str(statement.compile(dialect=postgresql.dialect())))
+
+    event.listen(db_session, "do_orm_execute", capture_kyc_select)
+    try:
+        response = api_client.post(
+            f"/api/v1/kyc/submissions/{submission_id}/review",
+            json={"action": "APPROVE"},
+            headers=reviewer_headers,
+        )
+    finally:
+        event.remove(db_session, "do_orm_execute", capture_kyc_select)
+
+    assert response.status_code == 200
+    assert any("FOR UPDATE" in query for query in locked_queries)
+
+
+def test_secure_kyc_upload_and_super_admin_document_download(
+    api_client: TestClient,
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    """Upload requires authentication and document download requires SUPER_ADMIN."""
+    _seed_user_with_roles(
+        db_session, email="secure-applicant@bwp.org", full_name="Applicant", roles=("DONOR",)
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="secure-admin@bwp.org",
+        full_name="Admin",
+        roles=("ADMIN",),
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="secure-super-admin@bwp.org",
+        full_name="Super Admin",
+        roles=("SUPER_ADMIN",),
+    )
+    applicant_headers = _login_headers(api_client, "secure-applicant@bwp.org")
+    admin_headers = _login_headers(api_client, "secure-admin@bwp.org")
+    super_admin_headers = _login_headers(api_client, "secure-super-admin@bwp.org")
+    pdf_buffer = BytesIO()
+    pdf = canvas.Canvas(pdf_buffer)
+    pdf.drawString(72, 720, "Synthetic BWP KYC Test Document")
+    pdf.showPage()
+    pdf.save()
+    pdf_path = tmp_path / "BWP_TEST_KYC.pdf"
+    pdf_path.write_bytes(pdf_buffer.getvalue())
+    document_bytes = pdf_path.read_bytes()
+
+    class MemorySupabase(httpx.BaseTransport):
+        def __init__(self) -> None:
+            self.objects: dict[str, bytes] = {}
+
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            object_prefix = "/storage/v1/object/kyc-documents/"
+            if request.url.path.startswith(object_prefix):
+                object_key = request.url.path[len(object_prefix) :]
+                if request.method == "POST":
+                    self.objects[object_key] = request.content
+                    return httpx.Response(200, request=request)
+                if request.method == "GET" and object_key in self.objects:
+                    return httpx.Response(200, content=self.objects[object_key], request=request)
+                if request.method == "GET":
+                    return httpx.Response(404, request=request)
+            if (
+                request.url.path == "/storage/v1/object/kyc-documents"
+                and request.method == "DELETE"
+            ):
+                for object_key in json.loads(request.content)["prefixes"]:
+                    self.objects.pop(object_key, None)
+                return httpx.Response(200, request=request)
+            return httpx.Response(404, request=request)
+
+    supabase = MemorySupabase()
+    storage = KYCObjectStorage(
+        supabase_url="https://scwaolrnqowcuzjnebdt.supabase.co",
+        secret_key="sb_secret_synthetic-test-key",
+        encryption_key=b"\x11" * 32,
+        transport=supabase,
+    )
+    app.dependency_overrides[get_kyc_storage] = lambda: storage
+    try:
+        unauthenticated = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            content=document_bytes,
+            headers={"Content-Type": "application/pdf"},
+        )
+        assert unauthenticated.status_code == 401
+
+        upload = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            content=document_bytes,
+            headers={
+                **applicant_headers,
+                "Content-Type": "application/pdf",
+            },
+        )
+        assert upload.status_code == 201
+        submission_id = upload.json()["id"]
+        document_reference = upload.json()["document_reference"]
+        assert len(document_reference) == 36
+        assert all(object_key not in str(upload.json()) for object_key in supabase.objects)
+        stored_ciphertext = next(iter(supabase.objects.values()))
+        assert stored_ciphertext != document_bytes
+        assert document_bytes not in stored_ciphertext
+
+        status_response = api_client.get(
+            "/api/v1/kyc/status",
+            headers=applicant_headers,
+        )
+        assert status_response.status_code == 200
+        assert status_response.json()["submissions"][0]["id"] == submission_id
+
+        denied = api_client.get(
+            f"/api/v1/kyc/submissions/{submission_id}/document",
+            headers=admin_headers,
+        )
+        assert denied.status_code == 403
+        assert db_session.scalar(
+            select(AuditEvent).where(AuditEvent.action == "KYC_DOCUMENT_ACCESS_DENIED")
+        )
+
+        downloaded = api_client.get(
+            f"/api/v1/kyc/submissions/{submission_id}/document",
+            headers=super_admin_headers,
+        )
+        assert downloaded.status_code == 200
+        assert downloaded.content == document_bytes
+        assert downloaded.headers["cache-control"] == "private, no-store, max-age=0"
+        assert downloaded.headers["x-content-type-options"] == "nosniff"
+        assert db_session.scalar(
+            select(AuditEvent).where(AuditEvent.action == "KYC_DOCUMENT_ACCESSED")
+        )
+    finally:
+        app.dependency_overrides.pop(get_kyc_storage, None)
+        storage.close()
+
+
+def test_production_rejects_http_and_sets_hsts_for_https(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Require HTTPS and emit HSTS when production is behind a TLS-terminating proxy."""
+    monkeypatch.setattr("app.main.is_production", True)
+
+    insecure = api_client.get("/health")
+    assert insecure.status_code == 400
+    assert insecure.json()["error"]["code"] == "HTTPS_REQUIRED"
+
+    secure = api_client.get("https://testserver/health")
+    assert secure.status_code == 200
+    assert secure.headers["strict-transport-security"] == "max-age=31536000"
 
 
 def test_admin_dashboard_lists_users_and_referrals(

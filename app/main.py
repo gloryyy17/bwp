@@ -48,14 +48,34 @@ async def request_context_middleware(
     request: Request,
     call_next: Callable[[Request], Awaitable[Response]],
 ) -> Response:
-    """Attach X-Request-ID and emit sanitized request logs without secrets or payloads."""
+    """Enforce production HTTPS and emit sanitized request logs without payloads."""
     request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
     request.state.request_id = request_id
     started_at = time.perf_counter()
 
+    if is_production and request.url.scheme != "https":
+        response = JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content=_error_payload(
+                code="HTTPS_REQUIRED",
+                message="HTTPS is required.",
+            ),
+        )
+        response.headers["X-Request-ID"] = request_id
+        logger.warning(
+            "request_id=%s method=%s path=%s status=%s insecure_transport=true",
+            request_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+        )
+        return response
+
     response = await call_next(request)
     elapsed_ms = (time.perf_counter() - started_at) * 1000.0
     response.headers["X-Request-ID"] = request_id
+    if is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     logger.info(
         "request_id=%s method=%s path=%s status=%s duration_ms=%.2f",
         request_id,

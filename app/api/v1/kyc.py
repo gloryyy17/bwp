@@ -1,14 +1,17 @@
 """KYC submission and review API endpoints."""
 
 import uuid
+from functools import lru_cache
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
-from app.api.deps import get_current_user, get_request_context, require_roles
+from app.api.deps import get_current_user, get_request_context, get_user_roles, require_roles
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.models.kyc import KYCReviewEvent, KYCSubmission
+from app.models.kyc import KYCDocument, KYCDocumentType, KYCReviewEvent, KYCSubmission
 from app.models.user import KYCStatus, User
 from app.schemas.kyc import (
     KYCQueueItemRead,
@@ -20,21 +23,110 @@ from app.schemas.kyc import (
     KYCSubmissionRead,
     KYCSubmissionReviewRead,
 )
-from app.services.audit import RequestContext
+from app.services.audit import RequestContext, record_audit_event
 from app.services.kyc import (
     get_user_kyc_overview,
     review_kyc_submission,
     submit_kyc_document,
+    submit_kyc_document_file,
 )
+from app.services.kyc_storage import KYCObjectStorage, KYCStorageError, validate_document
 
 router = APIRouter(prefix="/kyc", tags=["KYC"])
+
+_DOCUMENT_EXTENSIONS = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+}
+
+
+@lru_cache(maxsize=1)
+def _configured_kyc_storage() -> KYCObjectStorage:
+    return KYCObjectStorage.from_settings(get_settings())
+
+
+def get_kyc_storage() -> KYCObjectStorage:
+    try:
+        return _configured_kyc_storage()
+    except KYCStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Secure KYC document storage is not configured.",
+        ) from exc
+
+
+def require_kyc_document_reviewer(
+    submission_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> User:
+    """Require SUPER_ADMIN and audit authenticated attempts by other roles."""
+    if "SUPER_ADMIN" not in get_user_roles(db, current_user.id):
+        record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            entity_type="kyc_submission",
+            entity_id=submission_id,
+            action="KYC_DOCUMENT_ACCESS_DENIED",
+            new_values={"reason": "insufficient_role"},
+            context=context,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions for this operation.",
+        )
+    return current_user
+
+
+async def _read_upload_body(request: Request, max_size: int) -> bytes:
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > max_size:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="KYC document exceeds the configured size limit.",
+                )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid Content-Length header.",
+            ) from exc
+
+    chunks: list[bytes] = []
+    total_size = 0
+    async for chunk in request.stream():
+        total_size += len(chunk)
+        if total_size > max_size:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="KYC document exceeds the configured size limit.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _admin_submission_read(db: Session, submission: KYCSubmission) -> KYCSubmissionRead:
+    secure_document_id = db.scalar(
+        select(KYCDocument.id).where(KYCDocument.submission_id == submission.id)
+    )
+    return KYCSubmissionRead.model_validate(submission).model_copy(
+        update={
+            "document_reference": (
+                str(secure_document_id) if secure_document_id else "LEGACY_REFERENCE_REDACTED"
+            )
+        }
+    )
 
 
 @router.post(
     "/submissions",
     response_model=KYCSubmissionRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Submit a KYC document reference for verification",
+    summary="Legacy: submit a KYC document reference without uploading file bytes",
 )
 def create_kyc_submission(
     payload: KYCSubmissionCreate,
@@ -50,6 +142,68 @@ def create_kyc_submission(
         document_reference=payload.document_reference,
         context=context,
     )
+    return KYCSubmissionRead.model_validate(submission)
+
+
+@router.post(
+    "/submissions/upload",
+    response_model=KYCSubmissionRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload an encrypted KYC document and submit it for review",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    },
+)
+async def upload_kyc_submission(
+    request: Request,
+    document_type: KYCDocumentType = Query(),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+    storage: KYCObjectStorage = Depends(get_kyc_storage),
+    settings: Settings = Depends(get_settings),
+) -> KYCSubmissionRead:
+    """Validate, envelope-encrypt, and store a document without writing plaintext to disk."""
+    data = await _read_upload_body(request, settings.KYC_MAX_FILE_SIZE_BYTES)
+    declared_type = request.headers.get("content-type", "").split(";", maxsplit=1)[0].lower()
+    try:
+        content_type = validate_document(
+            data,
+            declared_type,
+            settings.KYC_MAX_FILE_SIZE_BYTES,
+        )
+    except OverflowError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="KYC document exceeds the configured size limit.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        submission = await run_in_threadpool(
+            submit_kyc_document_file,
+            db,
+            user=current_user,
+            document_type=document_type,
+            data=data,
+            content_type=content_type,
+            storage=storage,
+            context=context,
+        )
+    except KYCStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="KYC document storage is unavailable.",
+        ) from exc
     return KYCSubmissionRead.model_validate(submission)
 
 
@@ -136,6 +290,7 @@ def get_kyc_submission_review(
             .order_by(KYCReviewEvent.created_at.asc())
         ).all()
     )
+    submission_read = _admin_submission_read(db, submission)
     return KYCSubmissionReviewRead(
         submission_id=submission.id,
         user_id=user.id,
@@ -143,11 +298,80 @@ def get_kyc_submission_review(
         user_email=user.email,
         user_kyc_status=user.kyc_status,
         document_type=submission.document_type,
-        document_reference=submission.document_reference,
+        document_reference=submission_read.document_reference,
         status=submission.status,
         submitted_at=submission.submitted_at,
         reviewed_at=submission.reviewed_at,
         review_history=[KYCReviewEventRead.model_validate(event) for event in review_history],
+    )
+
+
+@router.get(
+    "/submissions/{submission_id}/document",
+    response_class=Response,
+    summary="Download a securely stored KYC document (Super Admin only)",
+)
+def download_kyc_document(
+    submission_id: uuid.UUID,
+    reviewer: User = Depends(require_kyc_document_reviewer),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+    storage: KYCObjectStorage = Depends(get_kyc_storage),
+) -> Response:
+    """Authorize, decrypt, audit, and return a non-cacheable KYC document."""
+    submission = db.get(KYCSubmission, submission_id)
+    if submission is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="KYC submission not found.",
+        )
+    document = db.scalar(select(KYCDocument).where(KYCDocument.submission_id == submission.id))
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No securely stored document exists for this submission.",
+        )
+    try:
+        data = storage.retrieve(document)
+    except KYCStorageError as exc:
+        record_audit_event(
+            db,
+            actor_user_id=reviewer.id,
+            entity_type="kyc_document",
+            entity_id=document.id,
+            action="KYC_DOCUMENT_ACCESS_FAILED",
+            new_values={"submission_id": str(submission.id), "reason": "storage_error"},
+            context=context,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="KYC document storage is unavailable.",
+        ) from exc
+
+    record_audit_event(
+        db,
+        actor_user_id=reviewer.id,
+        entity_type="kyc_document",
+        entity_id=document.id,
+        action="KYC_DOCUMENT_ACCESSED",
+        new_values={"submission_id": str(submission.id), "access": "allowed"},
+        context=context,
+    )
+    db.commit()
+    return Response(
+        content=data,
+        media_type=document.content_type,
+        headers={
+            "Cache-Control": "private, no-store, max-age=0",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Content-Disposition": (
+                f'attachment; filename="kyc-document.{_DOCUMENT_EXTENSIONS[document.content_type]}"'
+            ),
+            "Referrer-Policy": "no-referrer",
+        },
     )
 
 
@@ -173,6 +397,6 @@ def decide_kyc_submission(
         context=context,
     )
     return KYCReviewDecisionResponse(
-        submission=KYCSubmissionRead.model_validate(submission),
+        submission=_admin_submission_read(db, submission),
         review_event=KYCReviewEventRead.model_validate(review_event),
     )

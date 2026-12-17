@@ -4,7 +4,19 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, String, Text, Uuid, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -112,6 +124,40 @@ class KYCReviewEvent(Base):
         nullable=False,
     )
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+class KYCDocument(Base):
+    """Metadata for an encrypted KYC object stored in private object storage."""
+
+    __tablename__ = "kyc_documents"
+    __table_args__ = (CheckConstraint("size_bytes > 0", name="positive_size"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("kyc_submissions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    encrypted_data_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    legacy_encryption_key_reference: Mapped[str | None] = mapped_column(
+        "legacy_key_reference",
+        String(255),
+        nullable=True,
+    )
+    nonce: Mapped[bytes] = mapped_column(LargeBinary(12), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

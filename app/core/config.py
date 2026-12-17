@@ -83,6 +83,12 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"]
     )
 
+    # Optional Supabase KYC storage. Secure uploads fail closed unless configured.
+    SUPABASE_URL: str | None = None
+    SUPABASE_SECRET_KEY: SecretStr | None = Field(default=None, repr=False)
+    KYC_ENCRYPTION_KEY: SecretStr | None = Field(default=None, repr=False)
+    KYC_MAX_FILE_SIZE_BYTES: int = Field(default=10 * 1024 * 1024, ge=1, le=50 * 1024 * 1024)
+
     # Development and testing configuration
     MOCK_MODE: bool = False
 

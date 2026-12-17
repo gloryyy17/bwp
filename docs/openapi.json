@@ -10,6 +10,234 @@
         "title": "AccountStatus",
         "type": "string"
       },
+      "AdminOverviewRead": {
+        "description": "Aggregated counts and verified donation total for the admin dashboard.",
+        "properties": {
+          "active_causes_count": {
+            "title": "Active Causes Count",
+            "type": "integer"
+          },
+          "pending_kyc_count": {
+            "title": "Pending Kyc Count",
+            "type": "integer"
+          },
+          "total_audit_events": {
+            "title": "Total Audit Events",
+            "type": "integer"
+          },
+          "total_donated_paise": {
+            "title": "Total Donated Paise",
+            "type": "integer"
+          },
+          "total_users": {
+            "title": "Total Users",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_users",
+          "pending_kyc_count",
+          "active_causes_count",
+          "total_donated_paise",
+          "total_audit_events"
+        ],
+        "title": "AdminOverviewRead",
+        "type": "object"
+      },
+      "AdminReferralListRead": {
+        "description": "Paginated administrative referral list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminReferralRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AdminReferralListRead",
+        "type": "object"
+      },
+      "AdminReferralRead": {
+        "description": "Referral code fields needed by the administrative referrals table.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "format": "uuid",
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "redemption_count": {
+            "title": "Redemption Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "owner_user_id",
+          "owner_email",
+          "is_active",
+          "redemption_count",
+          "created_at"
+        ],
+        "title": "AdminReferralRead",
+        "type": "object"
+      },
+      "AdminStatisticsMonthRead": {
+        "description": "Verified donation, refund, and fund-utilization totals for one month.",
+        "properties": {
+          "donations_paise": {
+            "title": "Donations Paise",
+            "type": "integer"
+          },
+          "net_donations_paise": {
+            "title": "Net Donations Paise",
+            "type": "integer"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "refunds_paise": {
+            "title": "Refunds Paise",
+            "type": "integer"
+          },
+          "utilization_paise": {
+            "title": "Utilization Paise",
+            "type": "integer"
+          },
+          "verified_donation_count": {
+            "title": "Verified Donation Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "donations_paise",
+          "refunds_paise",
+          "net_donations_paise",
+          "utilization_paise",
+          "verified_donation_count"
+        ],
+        "title": "AdminStatisticsMonthRead",
+        "type": "object"
+      },
+      "AdminStatisticsRead": {
+        "description": "Monthly financial series used by the admin dashboard chart.",
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/AdminStatisticsMonthRead"
+            },
+            "title": "Months",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "AdminStatisticsRead",
+        "type": "object"
+      },
+      "AdminUserListRead": {
+        "description": "Paginated administrative user list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AdminUserListRead",
+        "type": "object"
+      },
+      "AdminUserRead": {
+        "description": "User fields needed by the administrative users table.",
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kyc_status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "email",
+          "kyc_status",
+          "account_status",
+          "roles",
+          "created_at"
+        ],
+        "title": "AdminUserRead",
+        "type": "object"
+      },
       "AssignRoleRequest": {
         "description": "Admin payload to assign a role to a user.",
         "properties": {
@@ -579,6 +807,51 @@
         "title": "KYCDocumentType",
         "type": "string"
       },
+      "KYCQueueItemRead": {
+        "description": "KYC queue item enriched with the applicant's contact information.",
+        "properties": {
+          "document_type": {
+            "$ref": "#/components/schemas/KYCDocumentType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "submission_id": {
+            "format": "uuid",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          },
+          "user_full_name": {
+            "title": "User Full Name",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "user_id",
+          "user_full_name",
+          "user_email",
+          "document_type",
+          "status",
+          "submitted_at"
+        ],
+        "title": "KYCQueueItemRead",
+        "type": "object"
+      },
       "KYCReviewAction": {
         "description": "Reviewer decisions recorded against a KYC submission.",
         "enum": [
@@ -792,6 +1065,81 @@
           "reviewed_at"
         ],
         "title": "KYCSubmissionRead",
+        "type": "object"
+      },
+      "KYCSubmissionReviewRead": {
+        "description": "KYC review details available to authorized reviewers.",
+        "properties": {
+          "document_reference": {
+            "title": "Document Reference",
+            "type": "string"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/KYCDocumentType"
+          },
+          "review_history": {
+            "items": {
+              "$ref": "#/components/schemas/KYCReviewEventRead"
+            },
+            "title": "Review History",
+            "type": "array"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          },
+          "submission_id": {
+            "format": "uuid",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          },
+          "user_full_name": {
+            "title": "User Full Name",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "user_kyc_status": {
+            "$ref": "#/components/schemas/KYCStatus"
+          }
+        },
+        "required": [
+          "submission_id",
+          "user_id",
+          "user_full_name",
+          "user_email",
+          "document_type",
+          "status",
+          "submitted_at",
+          "user_kyc_status",
+          "document_reference",
+          "reviewed_at",
+          "review_history"
+        ],
+        "title": "KYCSubmissionReviewRead",
         "type": "object"
       },
       "LedgerAdjustmentCreateRequest": {
@@ -2515,6 +2863,208 @@
         ]
       }
     },
+    "/api/v1/admin/overview": {
+      "get": {
+        "description": "Return user, KYC, cause, verified-ledger, and audit totals.",
+        "operationId": "get_admin_overview_api_v1_admin_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get administrative dashboard totals (Admin only)",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
+    "/api/v1/admin/referrals": {
+      "get": {
+        "description": "Return referral codes, owners, and redemption totals.",
+        "operationId": "list_admin_referrals_api_v1_admin_referrals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReferralListRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List referral codes and redemption counts (Admin only)",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
+    "/api/v1/admin/statistics": {
+      "get": {
+        "description": "Aggregate verified donation credits, reversals, and verified utilization reports.",
+        "operationId": "get_admin_statistics_api_v1_admin_statistics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "months",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 12,
+              "minimum": 3,
+              "title": "Months",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStatisticsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get verified monthly donation and fund-utilization totals (Admin only)",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "description": "Return user accounts with their assigned roles.",
+        "operationId": "list_admin_users_api_v1_admin_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserListRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List users and their roles (Admin only)",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "description": "Verify email/password and return a JWT access token and rotating refresh token.",
@@ -3118,7 +3668,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Verify or reject a utilization report (Reviewer / Admin)",
+        "summary": "Verify or reject a utilization report (Super Admin only)",
         "tags": [
           "Causes & Utilization"
         ]
@@ -3488,7 +4038,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/KYCSubmissionRead"
+                    "$ref": "#/components/schemas/KYCQueueItemRead"
                   },
                   "title": "Response Get Kyc Review Queue Api V1 Kyc Queue Get",
                   "type": "array"
@@ -3513,7 +4063,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List KYC submissions awaiting review (Reviewer / Admin only)",
+        "summary": "List KYC submissions awaiting review (Super Admin only)",
         "tags": [
           "KYC"
         ]
@@ -3587,7 +4137,156 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Submit a KYC document reference for verification",
+        "summary": "Legacy: submit a KYC document reference without uploading file bytes",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/api/v1/kyc/submissions/upload": {
+      "post": {
+        "description": "Validate, envelope-encrypt, and store a document without writing plaintext to disk.",
+        "operationId": "upload_kyc_submission_api_v1_kyc_submissions_upload_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "document_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/KYCDocumentType"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KYCSubmissionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upload an encrypted KYC document and submit it for review",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/api/v1/kyc/submissions/{submission_id}": {
+      "get": {
+        "description": "Return submission metadata and review history without exposing a public file URL.",
+        "operationId": "get_kyc_submission_review_api_v1_kyc_submissions__submission_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KYCSubmissionReviewRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get a KYC submission for Super Admin review",
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/api/v1/kyc/submissions/{submission_id}/document": {
+      "get": {
+        "description": "Authorize, decrypt, audit, and return a non-cacheable KYC document.",
+        "operationId": "download_kyc_document_api_v1_kyc_submissions__submission_id__document_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download a securely stored KYC document (Super Admin only)",
         "tags": [
           "KYC"
         ]
@@ -3802,6 +4501,102 @@
           }
         ],
         "summary": "Create a gateway payment attempt for a donation intent",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/attempts/{payment_attempt_id}/certificate.pdf": {
+      "get": {
+        "description": "Generate a certificate only for verified donations that have not been refunded.",
+        "operationId": "download_donation_certificate_api_v1_payments_attempts__payment_attempt_id__certificate_pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download a donation acknowledgement for a verified payment",
+        "tags": [
+          "Payments & Ledger"
+        ]
+      }
+    },
+    "/api/v1/payments/attempts/{payment_attempt_id}/receipt.pdf": {
+      "get": {
+        "description": "Generate a standard, non-tax donation receipt for a verified payment.",
+        "operationId": "download_donation_receipt_api_v1_payments_attempts__payment_attempt_id__receipt_pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download a standard receipt for a verified donation",
         "tags": [
           "Payments & Ledger"
         ]
