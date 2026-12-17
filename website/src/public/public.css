@@ -271,11 +271,10 @@
 }
 
 .bwp-brand-logo {
-  height: 64px;
+  height: 70px;
   width: auto;
   display: block;
   object-fit: contain;
-  border-radius: 6px;
 }
 
 .bwp-nav-desktop {
@@ -1529,11 +1528,10 @@
 }
 
 .bwp-footer-logo {
-  height: 76px;
+  height: 82px;
   width: auto;
   display: block;
   object-fit: contain;
-  border-radius: 6px;
 }
 
 .bwp-public .bwp-footer-desc {
@@ -1851,7 +1849,7 @@
   }
 
   .bwp-brand-logo {
-    height: 50px;
+    height: 54px;
   }
 
   .bwp-donate-cta {
