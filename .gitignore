@@ -22,3 +22,5 @@ venv/
 # IDE
 .vscode/
 .idea/
+
+bwp_mobile/
