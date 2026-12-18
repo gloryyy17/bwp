@@ -69,22 +69,11 @@ export function Sidebar({
   return (
     <aside className="sidebar" aria-label="Admin Navigation">
       <div className="brand-header">
-        <svg width="34" height="34" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-          <rect width="40" height="40" rx="12" fill="#151E3F" />
-          <circle cx="20" cy="20" r="13" stroke="#449DD1" strokeWidth="2" />
-          <path
-            d="M20 10C22.4 14 25 16.5 25 20.2C25 23.2 22.8 25.5 20 25.5C17.2 25.5 15 23.2 15 20.2C15 16.5 17.6 14 20 10Z"
-            fill="#FF6B1A"
-          />
-          <path
-            d="M12.5 21.5C14.8 21.2 17.2 22.5 19 25.2C16.2 26 13.4 24.4 12.5 21.5Z"
-            fill="#449DD1"
-          />
-          <path
-            d="M27.5 21.5C25.2 21.2 22.8 22.5 21 25.2C23.8 26 26.6 24.4 27.5 21.5Z"
-            fill="#449DD1"
-          />
-        </svg>
+        <img
+          src="/logo.png"
+          alt="BWP official logo"
+          style={{ width: 76, height: 48, objectFit: "contain" }}
+        />
         <h2 style={{ margin: 0 }}>BWP Admin</h2>
       </div>
       <div style={{ fontSize: 12, color: "#456073", marginBottom: 12 }}>

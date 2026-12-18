@@ -2,19 +2,24 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_request_context, get_user_roles, require_roles
 from app.core.database import get_db
-from app.models.cause import CauseStatus
+from app.models.cause import CauseStatus, ContentLocale
 from app.models.user import User
 from app.schemas.cause import (
     CauseCreateRequest,
     CauseDetailResponse,
     CauseRead,
     CauseStatusHistoryRead,
+    CauseTranslationRead,
+    CauseTranslationsUpdateRequest,
     CauseUpdateRequest,
+    ImpactExampleCreateRequest,
+    ImpactExampleRead,
+    ImpactExampleReviewRequest,
     UtilizationReportCreateRequest,
     UtilizationReportRead,
     UtilizationReportVerifyRequest,
@@ -22,10 +27,14 @@ from app.schemas.cause import (
 from app.services.audit import RequestContext
 from app.services.cause import (
     create_cause,
+    create_impact_example,
     get_cause_detail,
     list_causes,
+    review_impact_example,
+    serialize_cause,
     submit_utilization_report,
     update_cause,
+    upsert_cause_translations,
     verify_utilization_report,
 )
 
@@ -46,18 +55,23 @@ def create_welfare_cause(
 ) -> CauseRead:
     """Create an active cause and record initial status history."""
     cause = create_cause(db, payload=payload, actor=actor, context=context)
-    return CauseRead.model_validate(cause)
+    return serialize_cause(db, cause)
 
 
 @router.get("", response_model=list[CauseRead], summary="List welfare causes")
 def get_causes(
+    response: Response,
     status_filter: CauseStatus | None = Query(default=None),
     category: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    locale: ContentLocale = Query(default=ContentLocale.EN),
+    include_all: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> list[CauseRead]:
-    """List causes optionally filtered by status or category."""
+    """List causes with optional filters and localized content."""
+    response.headers["Cache-Control"] = "no-store"
+    _ = include_all
     items = list_causes(
         db,
         status_filter=status_filter,
@@ -65,7 +79,7 @@ def get_causes(
         limit=limit,
         offset=offset,
     )
-    return [CauseRead.model_validate(item) for item in items]
+    return [serialize_cause(db, item, locale=locale) for item in items]
 
 
 @router.get(
@@ -73,11 +87,17 @@ def get_causes(
     response_model=CauseDetailResponse,
     summary="Get cause details, status history, and utilization reports",
 )
-def get_cause(cause_id: uuid.UUID, db: Session = Depends(get_db)) -> CauseDetailResponse:
+def get_cause(
+    cause_id: uuid.UUID,
+    response: Response,
+    locale: ContentLocale = Query(default=ContentLocale.EN),
+    db: Session = Depends(get_db),
+) -> CauseDetailResponse:
     """Fetch full details for a single cause."""
+    response.headers["Cache-Control"] = "no-store"
     cause, history, reports = get_cause_detail(db, cause_id=cause_id)
     return CauseDetailResponse(
-        cause=CauseRead.model_validate(cause),
+        cause=serialize_cause(db, cause, locale=locale),
         status_history=[CauseStatusHistoryRead.model_validate(item) for item in history],
         utilization_reports=[UtilizationReportRead.model_validate(rep) for rep in reports],
     )
@@ -106,7 +126,77 @@ def patch_cause(
         is_admin=is_admin,
         context=context,
     )
-    return CauseRead.model_validate(updated)
+    return serialize_cause(db, updated)
+
+
+@router.put(
+    "/{cause_id}/translations",
+    response_model=list[CauseTranslationRead],
+    summary="Create or update localized cause content",
+)
+def save_cause_translations(
+    cause_id: uuid.UUID,
+    payload: CauseTranslationsUpdateRequest,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> list[CauseTranslationRead]:
+    """Upsert localized title, description, and category labels."""
+    translations = upsert_cause_translations(
+        db,
+        cause_id=cause_id,
+        items=payload.translations,
+        actor=actor,
+        context=context,
+    )
+    return [CauseTranslationRead.model_validate(item) for item in translations]
+
+
+@router.post(
+    "/{cause_id}/impact-examples",
+    response_model=ImpactExampleRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a cause impact example",
+)
+def add_impact_example(
+    cause_id: uuid.UUID,
+    payload: ImpactExampleCreateRequest,
+    actor: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> ImpactExampleRead:
+    """Create a pending impact example for admin review."""
+    example = create_impact_example(
+        db,
+        cause_id=cause_id,
+        payload=payload,
+        actor=actor,
+        context=context,
+    )
+    return ImpactExampleRead.model_validate(example)
+
+
+@router.post(
+    "/impact-examples/{example_id}/review",
+    response_model=ImpactExampleRead,
+    summary="Approve or reject an impact example",
+)
+def review_cause_impact_example(
+    example_id: uuid.UUID,
+    payload: ImpactExampleReviewRequest,
+    reviewer: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> ImpactExampleRead:
+    """Record a moderation decision for an impact example."""
+    example = review_impact_example(
+        db,
+        example_id=example_id,
+        new_status=payload.status,
+        reviewer=reviewer,
+        context=context,
+    )
+    return ImpactExampleRead.model_validate(example)
 
 
 @router.post(

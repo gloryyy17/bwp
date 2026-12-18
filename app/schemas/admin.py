@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.user import AccountStatus, KYCStatus
 
@@ -73,3 +73,40 @@ class AdminReferralListRead(BaseModel):
 
     items: list[AdminReferralRead]
     total: int
+
+
+class AdminCauseFundsUpdateRequest(BaseModel):
+    """Audited admin changes to a cause goal and funding totals."""
+
+    goal_paise: int | None = Field(default=None, gt=0)
+    target_collected_paise: int | None = Field(default=None, ge=0)
+    target_utilized_paise: int | None = Field(default=None, ge=0)
+    reason: str = Field(min_length=3, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: str) -> str:
+        reason = value.strip()
+        if not reason:
+            raise ValueError("Reason must not be blank.")
+        return reason
+
+    @model_validator(mode="after")
+    def require_update(self) -> "AdminCauseFundsUpdateRequest":
+        if (
+            self.goal_paise is None
+            and self.target_collected_paise is None
+            and self.target_utilized_paise is None
+        ):
+            raise ValueError("At least one cause funding value must be provided.")
+        return self
+
+
+class AdminCauseFundsUpdateResponse(BaseModel):
+    """Updated goal and computed cause funding totals."""
+
+    cause_id: uuid.UUID
+    goal_paise: int
+    total_collected_paise: int
+    total_utilized_paise: int
+    available_balance_paise: int

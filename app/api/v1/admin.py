@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_user_roles, require_roles
+from app.api.deps import get_request_context, get_user_roles, require_roles
 from app.core.database import get_db
 from app.models.audit import AuditEvent
 from app.models.cause import Cause, CauseStatus, UtilizationReport, UtilizationReportStatus
@@ -15,6 +15,8 @@ from app.models.ledger import LedgerEntry, LedgerEntryType
 from app.models.referral import ReferralCode, ReferralRedemption
 from app.models.user import KYCStatus, User
 from app.schemas.admin import (
+    AdminCauseFundsUpdateRequest,
+    AdminCauseFundsUpdateResponse,
     AdminOverviewRead,
     AdminReferralListRead,
     AdminReferralRead,
@@ -24,6 +26,8 @@ from app.schemas.admin import (
     AdminUserRead,
 )
 from app.schemas.common import AuditEventRead
+from app.services.audit import RequestContext
+from app.services.cause_funds import update_cause_funds_audited
 
 router = APIRouter(prefix="/admin", tags=["Admin & Audit"])
 
@@ -235,3 +239,25 @@ def list_audit_events(
     stmt = stmt.order_by(AuditEvent.created_at.desc()).offset(offset).limit(limit)
     events = list(db.scalars(stmt).all())
     return [AuditEventRead.model_validate(item) for item in events]
+
+
+@router.post(
+    "/causes/{cause_id}/funds",
+    response_model=AdminCauseFundsUpdateResponse,
+    summary="Apply audited updates to a cause funding goal and totals",
+)
+def update_admin_cause_funds(
+    cause_id: uuid.UUID,
+    payload: AdminCauseFundsUpdateRequest,
+    admin_user: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "FINANCE_ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> AdminCauseFundsUpdateResponse:
+    """Apply financial adjustments through the append-only ledger and utilization reports."""
+    return update_cause_funds_audited(
+        db,
+        cause_id=cause_id,
+        admin_user=admin_user,
+        payload=payload,
+        context=context,
+    )

@@ -415,7 +415,7 @@ export function CausesEditorPage({ session }: CausesEditorPageProps) {
                 <td>
                   {cause.image_url ? (
                     <img
-                      src={cause.image_url}
+                      src={apiClient.resolveMediaUrl(cause.image_url) ?? undefined}
                       alt={cause.title}
                       style={{ width: 64, height: 40, objectFit: "cover", borderRadius: 6 }}
                     />
@@ -458,7 +458,7 @@ export function CausesEditorPage({ session }: CausesEditorPageProps) {
               {editImageUrl && (
                 <div style={{ marginBottom: 12 }}>
                   <img
-                    src={editImageUrl}
+                    src={apiClient.resolveMediaUrl(editImageUrl) ?? undefined}
                     alt={editTitle}
                     style={{
                       width: "100%",

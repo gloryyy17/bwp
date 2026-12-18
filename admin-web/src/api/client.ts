@@ -5,18 +5,17 @@ import type {
   AdminOverview,
   AdminReferralItem,
   AdminUserItem,
-  AuthSession,
+  AuthenticatedUser,
   CauseItem,
   CauseStatus,
   CauseTranslation,
   ContentLocale,
   ImpactExample,
-  KycFieldConfig,
   KycQueueItem,
   KycReviewDetail,
   KycStatus,
   LedgerEntryType,
-  MfaChallengeResponse,
+  LoginTokenResponse,
   TransparencySummary,
   UtilizationReport,
 } from "../types";
@@ -61,29 +60,27 @@ async function requestJson<T>(
 }
 
 export const apiClient = {
-  login(email: string, password: string): Promise<MfaChallengeResponse> {
-    return requestJson<MfaChallengeResponse>("/auth/admin/login", {
+  resolveMediaUrl(url: string | null | undefined): string | null {
+    const trimmed = url?.trim();
+    if (!trimmed) {
+      return null;
+    }
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    const apiOrigin = new URL(API_BASE, window.location.href).origin;
+    return new URL(trimmed, apiOrigin).toString();
+  },
+
+  login(email: string, password: string): Promise<LoginTokenResponse> {
+    return requestJson<LoginTokenResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
   },
 
-  verifyMfa(challengeId: string, otp: string): Promise<AuthSession> {
-    return requestJson<AuthSession>("/auth/mfa/verify", {
-      method: "POST",
-      body: JSON.stringify({ challenge_id: challengeId, otp }),
-    });
-  },
-
-  reauth(token: string, password: string): Promise<{ reauth_token: string; expires_in_seconds: number }> {
-    return requestJson<{ reauth_token: string; expires_in_seconds: number }>(
-      "/auth/admin/reauth",
-      {
-        method: "POST",
-        body: JSON.stringify({ password }),
-      },
-      token
-    );
+  getCurrentUser(token: string): Promise<AuthenticatedUser> {
+    return requestJson<AuthenticatedUser>("/auth/me", {}, token);
   },
 
   getTransparencySummary(): Promise<TransparencySummary> {
@@ -105,12 +102,43 @@ export const apiClient = {
     token: string,
     statusFilter?: KycStatus
   ): Promise<{ items: KycQueueItem[]; total: number }> {
-    const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
-    return requestJson(`/admin/kyc/queue${query}`, {}, token);
+    const query = statusFilter
+      ? `?status_filter=${encodeURIComponent(statusFilter)}`
+      : "";
+    return requestJson<KycQueueItem[]>(`/kyc/queue${query}`, {}, token).then(
+      (items) => ({ items, total: items.length })
+    );
   },
 
   getKycReview(token: string, submissionId: string): Promise<KycReviewDetail> {
     return requestJson<KycReviewDetail>(`/kyc/submissions/${submissionId}`, {}, token);
+  },
+
+  async downloadKycDocument(token: string, submissionId: string): Promise<Blob> {
+    const response = await fetch(
+      `${API_BASE}/kyc/submissions/${submissionId}/document`,
+      {
+        headers: {
+          Accept: "application/octet-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      }
+    );
+    if (!response.ok) {
+      let message = `Request failed (${response.status})`;
+      try {
+        const body = (await response.json()) as {
+          detail?: string;
+          error?: { message?: string };
+        };
+        message = body.error?.message ?? body.detail ?? message;
+      } catch {
+        // Keep the status message for non-JSON errors.
+      }
+      throw new Error(message);
+    }
+    return response.blob();
   },
 
   decideKyc(
@@ -126,26 +154,6 @@ export const apiClient = {
         body: JSON.stringify({ action, remarks: remarks || null }),
       },
       token
-    );
-  },
-
-  getKycFields(token: string): Promise<{ fields: KycFieldConfig[] }> {
-    return requestJson("/kyc/fields", {}, token);
-  },
-
-  updateKycFields(
-    token: string,
-    fields: KycFieldConfig[],
-    reauthToken: string
-  ): Promise<{ fields: KycFieldConfig[] }> {
-    return requestJson(
-      "/kyc/fields",
-      {
-        method: "PUT",
-        body: JSON.stringify({ fields }),
-      },
-      token,
-      { "X-Admin-Reauth-Token": reauthToken }
     );
   },
 
@@ -341,17 +349,15 @@ export const apiClient = {
     token: string,
     userId: string,
     accountStatus: AccountStatus,
-    remarks: string,
-    reauthToken: string
+    reason: string
   ): Promise<AdminUserItem> {
     return requestJson(
-      `/admin/users/${userId}/status`,
+      `/auth/users/${userId}/status`,
       {
         method: "PATCH",
-        body: JSON.stringify({ account_status: accountStatus, remarks }),
+        body: JSON.stringify({ account_status: accountStatus, reason }),
       },
-      token,
-      { "X-Admin-Reauth-Token": reauthToken }
+      token
     );
   },
 
@@ -388,12 +394,19 @@ export const apiClient = {
     );
   },
 
-  listAdminLedger(
+  async listAdminLedger(
     token: string,
     entryType?: LedgerEntryType
   ): Promise<{ items: AdminLedgerEntry[]; total: number }> {
-    const query = entryType ? `?entry_type=${encodeURIComponent(entryType)}` : "";
-    return requestJson(`/admin/ledger${query}`, {}, token);
+    const params = new URLSearchParams();
+    if (entryType) params.set("entry_type", entryType);
+    params.set("limit", "200");
+    const items = await requestJson<AdminLedgerEntry[]>(
+      `/payments/ledger?${params.toString()}`,
+      {},
+      token
+    );
+    return { items, total: items.length };
   },
 
   async listAdminAuditEvents(

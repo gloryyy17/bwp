@@ -24,11 +24,17 @@ export interface AuthSession {
   roles: AdminRole[];
 }
 
-export interface MfaChallengeResponse {
-  challenge_id: string;
-  mfa_required: boolean;
-  expires_in_seconds?: number;
-  mock_otp_preview?: string | null;
+export interface LoginTokenResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_in_seconds: number;
+}
+
+export interface AuthenticatedUser {
+  id: string;
+  full_name: string;
+  email: string;
+  roles: AdminRole[];
 }
 
 export type KycStatus =
@@ -37,16 +43,6 @@ export type KycStatus =
   | "APPROVED"
   | "REJECTED"
   | "CORRECTION_REQUIRED";
-
-export interface KycFieldConfig {
-  field_key: string;
-  label: string;
-  field_type: string;
-  required: boolean;
-  is_active: boolean;
-  display_order: number;
-  validation_regex: string | null;
-}
 
 export interface KycQueueItem {
   submission_id: string;
@@ -74,10 +70,8 @@ export interface KycReviewDetail {
   user_email: string;
   user_kyc_status: KycStatus;
   document_type: string;
-  document_presigned_url: string;
-  presigned_url_expires_in_seconds: number;
+  document_reference: string;
   status: KycStatus;
-  submitted_data: Record<string, unknown>;
   submitted_at: string;
   reviewed_at: string | null;
   review_history: KycReviewEvent[];

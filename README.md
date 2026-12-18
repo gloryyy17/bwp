@@ -46,6 +46,81 @@ Centralized Python/FastAPI backend for the Buddhist Welfare Program (BWP), a ref
    alembic upgrade head
    ```
 
+## Supabase PostgreSQL Migration
+
+The backend uses `DATABASE_URL` for its PostgreSQL connection. For Supabase, use the connection
+string shown by the project's **Connect** panel and require TLS with `sslmode=require`. The
+one-time migration command also needs `SOURCE_DATABASE_URL`, which must point to the existing
+PostgreSQL database. Keep both values in a private local environment; never commit them or send
+them in chat. `SOURCE_DATABASE_URL` is migration-only and must not be configured on Render.
+
+After setting both variables in `.env.dev`, run:
+
+```powershell
+python scripts/migrate_to_supabase.py
+```
+
+The command is deliberately guarded. It checks the destination project reference and active TLS,
+reads the source in a read-only repeatable-read transaction, checks its Alembic revision, and
+refuses an unknown source schema or a partial/unexpected destination. It applies the Alembic
+upgrade to `head`, copies rows in foreign-key order without updating or deleting source data, and
+validates shared source/target column contents with row counts and SHA-256 digests. It verifies
+tables, columns, primary/foreign keys, indexes, unique/check constraints, FastAPI `/health`, and a
+transactional database write/read probe. A populated destination is never overwritten; matching
+data is recognized and not copied a second time. If any safety check fails, resolve it before
+retrying rather than manually dropping tables.
+
+The copy moves database rows only. It does not copy files from Supabase Storage or other external
+object stores. Existing KYC metadata rows in the source database are copied as database records;
+the secure KYC Storage bucket and encryption key are configured and verified separately below.
+
+## Render Deployment
+
+Create a Render **Web Service** for the existing backend. Configure these environment variables in
+Render's Environment settings; use values from Supabase and your deployed frontend origins rather
+than copying credentials into the repository:
+
+| Variable | Value / purpose |
+|---|---|
+| `ENVIRONMENT` | `production` |
+| `DATABASE_URL` | Supabase Connect PostgreSQL URL, using the session pooler if required by Render networking, with `sslmode=require` |
+| `SECRET_KEY` | Unique random secret, at least 32 characters |
+| `JWT_ALGORITHM` | `HS256` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` (or your chosen policy) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `30` (or your chosen policy) |
+| `ALLOWED_ORIGINS` | Comma-separated, exact HTTPS origins for the deployed admin and end-user web clients; no wildcard |
+| `MOCK_MODE` | `false` |
+| `SUPABASE_URL` | `https://scwaolrnqowcuzjnebdt.supabase.co` |
+| `SUPABASE_SECRET_KEY` | Current backend-only Supabase secret API key (`sb_secret_...`) |
+| `KYC_ENCRYPTION_KEY` | Base64-encoded random 32-byte key; keep a protected offline backup |
+| `KYC_MAX_FILE_SIZE_BYTES` | `10485760` |
+| `PAYMENT_WEBHOOK_SECRET` | Optional; required only when payment webhooks are enabled |
+
+Generate the backend and KYC encryption secrets locally; do not reuse them or put them in Git:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+Use the following Render commands:
+
+```text
+Build: pip install .
+Pre-deploy: alembic upgrade head
+Start: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+Health check path: /health
+```
+
+Set the start command only when the backend cannot be reached except through Render's trusted
+proxy. If another route can bypass Render's proxy, restrict trusted forwarded-header IPs instead
+of trusting all IPs. After deployment, verify `/health`, then run
+`python scripts/configure_supabase_kyc_bucket.py` from a private operator environment to create or
+verify the private KYC bucket. Do not run that command against an existing public bucket; inspect
+and resolve its access policy first. If the migrated database has no SUPER_ADMIN, provision one
+only from a private operator shell using `python scripts/create_admin.py --confirm-production`.
+Never expose that provisioning command as a public endpoint.
+
 ## Running the Server
 
 ### Standard Development Server
@@ -86,6 +161,12 @@ separate OTP endpoints are not enforced as login MFA.
 The dashboard data endpoints are `GET /api/v1/admin/overview`, `/statistics?months=6`, `/users`,
 and `/referrals`. Statistics include monthly verified donation credits, refunds, and verified fund
 utilization for a 3–12 month range.
+Cause management uses `GET/POST /api/v1/causes`, `PATCH /api/v1/causes/{id}`,
+`PUT /api/v1/causes/{id}/translations`, and the impact-example and utilization-report endpoints.
+Banner images upload through `POST /api/v1/media/upload` (PNG, JPEG, or WEBP, up to 5 MB) and are
+served from the backend's local `uploads/` directory, which must be persisted in deployments.
+Audited funding changes use `POST /api/v1/admin/causes/{id}/funds`; reductions cannot erase donor
+contributions or verified organization utilization reports.
 Super Admins use `GET /api/v1/kyc/queue`, `GET /api/v1/kyc/submissions/{id}`, and
 `POST /api/v1/kyc/submissions/{id}/review` to review KYC submissions. Only SUPER_ADMIN accounts
 can approve, reject, or request corrections, and verify or reject utilization reports.

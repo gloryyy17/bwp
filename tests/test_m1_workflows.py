@@ -11,7 +11,7 @@ import pytest
 import scripts.create_admin as create_admin
 from fastapi.testclient import TestClient
 from reportlab.pdfgen import canvas
-from sqlalchemy import Select, event, select
+from sqlalchemy import Select, event, func, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import ORMExecuteState, Session
 
@@ -966,3 +966,188 @@ def test_causes_donations_webhooks_ledger_refunds_settlements_and_audit(
     assert "PAYMENT_RECONCILED" in actions
     assert "RECURRING_MANDATE_CREATED" in actions
     assert len(db_session.scalars(select(AuditEvent)).all()) >= 8
+
+
+def test_admin_causes_content_funds_and_image_upload(
+    api_client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify admin cause content, image, audited funds, and localization workflows."""
+    _seed_user_with_roles(
+        db_session,
+        email="cause-admin@bwp.org",
+        full_name="Cause Admin",
+        roles=("SUPER_ADMIN",),
+    )
+    headers = _login_headers(api_client, "cause-admin@bwp.org")
+    monkeypatch.setattr("app.services.media_storage.MEDIA_UPLOAD_DIR", tmp_path)
+
+    image_content = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+    unauthorized_upload = api_client.post(
+        "/api/v1/media/upload",
+        files={"file": ("cause.png", image_content, "image/png")},
+    )
+    assert unauthorized_upload.status_code == 401
+
+    upload = api_client.post(
+        "/api/v1/media/upload",
+        headers=headers,
+        files={"file": ("cause.png", image_content, "image/png")},
+    )
+    assert upload.status_code == 201
+    image_url = upload.json()["url"]
+    image_response = api_client.get(image_url)
+    assert image_response.status_code == 200
+    assert image_response.content == image_content
+
+    invalid_upload = api_client.post(
+        "/api/v1/media/upload",
+        headers=headers,
+        files={"file": ("cause.png", b"not an image", "image/png")},
+    )
+    assert invalid_upload.status_code == 422
+
+    created = api_client.post(
+        "/api/v1/causes",
+        headers=headers,
+        json={
+            "title": "Community Meals",
+            "description": "Meals for families in the local community.",
+            "category": "food",
+            "goal_paise": 250000,
+            "image_url": image_url,
+        },
+    )
+    assert created.status_code == 201
+    cause = created.json()
+    cause_id = cause["id"]
+    assert cause["goal_paise"] == 250000
+    assert cause["image_url"] == image_url
+    assert cause["translations"][0]["locale"] == "en"
+
+    translated = api_client.put(
+        f"/api/v1/causes/{cause_id}/translations",
+        headers=headers,
+        json={
+            "translations": [
+                {
+                    "locale": "mr",
+                    "title": "समुदाय भोजन",
+                    "description": "स्थानिक कुटुंबांसाठी जेवण.",
+                    "category_label": "अन्न",
+                }
+            ]
+        },
+    )
+    assert translated.status_code == 200
+    localized_list = api_client.get("/api/v1/causes?locale=mr")
+    assert localized_list.status_code == 200
+    assert localized_list.json()[0]["title"] == "समुदाय भोजन"
+
+    impact = api_client.post(
+        f"/api/v1/causes/{cause_id}/impact-examples",
+        headers=headers,
+        json={
+            "locale": "en",
+            "title": "A week of meals",
+            "description": "Provides meals for one family for a week.",
+            "amount_paise": 10000,
+        },
+    )
+    assert impact.status_code == 201
+    reviewed = api_client.post(
+        f"/api/v1/causes/impact-examples/{impact.json()['id']}/review",
+        headers=headers,
+        json={"status": "APPROVED"},
+    )
+    assert reviewed.status_code == 200
+
+    first_funds_update = api_client.post(
+        f"/api/v1/admin/causes/{cause_id}/funds",
+        headers=headers,
+        json={
+            "goal_paise": 250000,
+            "target_collected_paise": 100000,
+            "target_utilized_paise": 20000,
+            "reason": "Record initial approved grant and expenditure.",
+        },
+    )
+    assert first_funds_update.status_code == 200
+    assert first_funds_update.json()["available_balance_paise"] == 80000
+
+    corrected_funds_update = api_client.post(
+        f"/api/v1/admin/causes/{cause_id}/funds",
+        headers=headers,
+        json={
+            "goal_paise": 200000,
+            "target_collected_paise": 60000,
+            "target_utilized_paise": 10000,
+            "reason": "Correct the grant and expenditure totals.",
+        },
+    )
+    assert corrected_funds_update.status_code == 200
+    assert corrected_funds_update.json() == {
+        "cause_id": cause_id,
+        "goal_paise": 200000,
+        "total_collected_paise": 60000,
+        "total_utilized_paise": 10000,
+        "available_balance_paise": 50000,
+    }
+
+    cause_detail = api_client.get(f"/api/v1/causes/{cause_id}?locale=mr")
+    assert cause_detail.status_code == 200
+    assert cause_detail.json()["cause"]["approved_impact_examples"][0]["status"] == "APPROVED"
+    assert cause_detail.json()["cause"]["total_collected_paise"] == 60000
+    assert cause_detail.json()["cause"]["total_utilized_paise"] == 10000
+
+    from app.models.donation import DonationAllocation, DonationIntent, DonationIntentStatus
+
+    donor_user = db_session.scalar(select(User).where(User.email == "cause-admin@bwp.org"))
+    assert donor_user is not None
+    donor_intent = DonationIntent(
+        user_id=donor_user.id,
+        idempotency_key=f"verified-donor-{uuid.uuid4().hex}",
+        amount_paise=5000,
+        currency="INR",
+        status=DonationIntentStatus.PAID,
+    )
+    db_session.add(donor_intent)
+    db_session.flush()
+    db_session.add(
+        DonationAllocation(
+            donation_intent_id=donor_intent.id,
+            cause_id=uuid.UUID(cause_id),
+            amount_paise=5000,
+        )
+    )
+    db_session.commit()
+
+    protected_reduction = api_client.post(
+        f"/api/v1/admin/causes/{cause_id}/funds",
+        headers=headers,
+        json={
+            "target_collected_paise": 4000,
+            "target_utilized_paise": 0,
+            "reason": "Attempt to reduce below verified donor funds.",
+        },
+    )
+    assert protected_reduction.status_code == 409
+    unchanged = api_client.get(f"/api/v1/causes/{cause_id}")
+    assert unchanged.json()["cause"]["total_collected_paise"] == 65000
+    assert unchanged.json()["cause"]["total_utilized_paise"] == 10000
+
+    from app.models.ledger import LedgerEntryType
+
+    ledger_types = {
+        entry.entry_type.value for entry in db_session.scalars(select(LedgerEntry)).all()
+    }
+    assert LedgerEntryType.ADJUSTMENT.value in ledger_types
+    assert LedgerEntryType.REVERSAL.value in ledger_types
+    assert (
+        db_session.scalar(
+            select(func.count(AuditEvent.id)).where(AuditEvent.action == "CAUSE_FUNDS_UPDATED")
+        )
+        == 2
+    )

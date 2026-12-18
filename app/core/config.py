@@ -64,6 +64,7 @@ class Settings(BaseSettings):
 
     # Database configuration
     DATABASE_URL: str = Field(..., min_length=1, repr=False)
+    SOURCE_DATABASE_URL: SecretStr | None = Field(default=None, repr=False)
 
     # Authentication and security
     SECRET_KEY: SecretStr = Field(..., min_length=16)

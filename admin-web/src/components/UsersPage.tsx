@@ -27,19 +27,14 @@ export function UsersPage({ session }: UsersPageProps) {
   async function handleToggleStatus(user: AdminUserItem) {
     const nextStatus: AccountStatus =
       user.account_status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
-    const adminPassword = window.prompt(
-      `Confirm your Admin password to change ${user.email} to ${nextStatus}:`
-    );
-    if (!adminPassword) return;
+    if (!window.confirm(`Change ${user.email} to ${nextStatus}?`)) return;
     setError(null);
     try {
-      const reauth = await apiClient.reauth(session.accessToken, adminPassword);
       await apiClient.updateUserAccountStatus(
         session.accessToken,
         user.id,
         nextStatus,
-        `Admin toggled status to ${nextStatus}`,
-        reauth.reauth_token
+        `Admin toggled status to ${nextStatus}`
       );
       await loadUsers();
     } catch (err) {

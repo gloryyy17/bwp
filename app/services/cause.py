@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import utc_now
@@ -11,12 +11,107 @@ from app.models.cause import (
     Cause,
     CauseStatus,
     CauseStatusHistory,
+    CauseTranslation,
+    ContentLocale,
+    ImpactExample,
+    ImpactExampleStatus,
     UtilizationReport,
     UtilizationReportStatus,
 )
+from app.models.donation import DonationAllocation, DonationIntent, DonationIntentStatus
 from app.models.user import User
-from app.schemas.cause import CauseCreateRequest, CauseUpdateRequest, UtilizationReportCreateRequest
+from app.schemas.cause import (
+    CauseCreateRequest,
+    CauseRead,
+    CauseTranslationItem,
+    CauseTranslationRead,
+    CauseUpdateRequest,
+    ImpactExampleCreateRequest,
+    ImpactExampleRead,
+    UtilizationReportCreateRequest,
+    UtilizationReportRead,
+)
 from app.services.audit import RequestContext, record_audit_event
+
+
+def compute_cause_financials(db: Session, cause_id: uuid.UUID) -> tuple[int, int, int]:
+    """Return collected, verified-utilized, and available amounts in paise."""
+    collected = db.scalar(
+        select(func.coalesce(func.sum(DonationAllocation.amount_paise), 0))
+        .join(DonationIntent, DonationIntent.id == DonationAllocation.donation_intent_id)
+        .where(
+            DonationAllocation.cause_id == cause_id,
+            DonationIntent.status == DonationIntentStatus.PAID,
+        )
+    )
+    utilized = db.scalar(
+        select(func.coalesce(func.sum(UtilizationReport.amount_spent_paise), 0)).where(
+            UtilizationReport.cause_id == cause_id,
+            UtilizationReport.status == UtilizationReportStatus.VERIFIED,
+        )
+    )
+    collected_total = int(collected or 0)
+    utilized_total = int(utilized or 0)
+    return collected_total, utilized_total, max(collected_total - utilized_total, 0)
+
+
+def serialize_cause(
+    db: Session,
+    cause: Cause,
+    locale: ContentLocale = ContentLocale.EN,
+) -> CauseRead:
+    """Serialize a cause with localized content and current financial totals."""
+    translations = list(
+        db.scalars(select(CauseTranslation).where(CauseTranslation.cause_id == cause.id)).all()
+    )
+    translations_by_locale = {item.locale: item for item in translations}
+    localized = translations_by_locale.get(locale) or translations_by_locale.get(ContentLocale.EN)
+    impact_examples = list(
+        db.scalars(
+            select(ImpactExample)
+            .where(
+                ImpactExample.cause_id == cause.id,
+                ImpactExample.status == ImpactExampleStatus.APPROVED,
+            )
+            .order_by(ImpactExample.amount_paise.asc())
+        ).all()
+    )
+    reports = list(
+        db.scalars(
+            select(UtilizationReport)
+            .where(
+                UtilizationReport.cause_id == cause.id,
+                UtilizationReport.status == UtilizationReportStatus.VERIFIED,
+            )
+            .order_by(UtilizationReport.submitted_at.desc())
+        ).all()
+    )
+    collected, utilized, available = compute_cause_financials(db, cause.id)
+    return CauseRead(
+        id=cause.id,
+        organization_user_id=cause.organization_user_id,
+        title=localized.title if localized else cause.title,
+        description=localized.description if localized else cause.description,
+        category=cause.category,
+        image_url=cause.image_url,
+        goal_paise=cause.goal_paise,
+        status=cause.status,
+        min_allocation_paise=cause.min_allocation_paise,
+        created_at=cause.created_at,
+        updated_at=cause.updated_at,
+        locale=locale,
+        category_label=localized.category_label if localized else cause.category,
+        total_collected_paise=collected,
+        total_utilized_paise=utilized,
+        available_balance_paise=available,
+        translations=[CauseTranslationRead.model_validate(item) for item in translations],
+        approved_impact_examples=[
+            ImpactExampleRead.model_validate(item) for item in impact_examples
+        ],
+        verified_utilization_reports=[
+            UtilizationReportRead.model_validate(item) for item in reports
+        ],
+    )
 
 
 def create_cause(
@@ -32,12 +127,23 @@ def create_cause(
         title=payload.title,
         description=payload.description,
         category=payload.category.upper(),
+        image_url=payload.image_url.strip() if payload.image_url else None,
+        goal_paise=payload.goal_paise,
         status=CauseStatus.ACTIVE,
         min_allocation_paise=payload.min_allocation_paise,
     )
     db.add(cause)
     db.flush()
 
+    db.add(
+        CauseTranslation(
+            cause_id=cause.id,
+            locale=ContentLocale.EN,
+            title=cause.title,
+            description=cause.description,
+            category_label=cause.category,
+        )
+    )
     db.add(
         CauseStatusHistory(
             cause_id=cause.id,
@@ -57,6 +163,8 @@ def create_cause(
             "title": cause.title,
             "category": cause.category,
             "min_allocation_paise": cause.min_allocation_paise,
+            "goal_paise": cause.goal_paise,
+            "image_url": cause.image_url,
             "status": cause.status.value,
         },
         context=context,
@@ -138,8 +246,11 @@ def update_cause(
 
     old_values = {
         "title": cause.title,
+        "description": cause.description,
         "category": cause.category,
         "min_allocation_paise": cause.min_allocation_paise,
+        "goal_paise": cause.goal_paise,
+        "image_url": cause.image_url,
         "status": cause.status.value,
     }
 
@@ -151,6 +262,11 @@ def update_cause(
         cause.category = payload.category.strip().upper()
     if payload.min_allocation_paise is not None:
         cause.min_allocation_paise = payload.min_allocation_paise
+    if payload.goal_paise is not None:
+        cause.goal_paise = payload.goal_paise
+    if payload.image_url is not None:
+        image_url = payload.image_url.strip()
+        cause.image_url = image_url or None
 
     if payload.status is not None and payload.status != cause.status:
         previous = cause.status
@@ -165,10 +281,24 @@ def update_cause(
             )
         )
 
+    english_translation = db.scalar(
+        select(CauseTranslation).where(
+            CauseTranslation.cause_id == cause.id,
+            CauseTranslation.locale == ContentLocale.EN,
+        )
+    )
+    if english_translation is not None:
+        english_translation.title = cause.title
+        english_translation.description = cause.description
+        english_translation.category_label = cause.category
+
     new_values = {
         "title": cause.title,
+        "description": cause.description,
         "category": cause.category,
         "min_allocation_paise": cause.min_allocation_paise,
+        "goal_paise": cause.goal_paise,
+        "image_url": cause.image_url,
         "status": cause.status.value,
     }
     record_audit_event(
@@ -184,6 +314,136 @@ def update_cause(
     db.commit()
     db.refresh(cause)
     return cause
+
+
+def upsert_cause_translations(
+    db: Session,
+    *,
+    cause_id: uuid.UUID,
+    items: list[CauseTranslationItem],
+    actor: User,
+    context: RequestContext,
+) -> list[CauseTranslation]:
+    """Insert or update translations for a cause and append an audit event."""
+    cause = db.get(Cause, cause_id)
+    if cause is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cause not found.")
+
+    saved: list[CauseTranslation] = []
+    for item in items:
+        translation = db.scalar(
+            select(CauseTranslation).where(
+                CauseTranslation.cause_id == cause_id,
+                CauseTranslation.locale == item.locale,
+            )
+        )
+        if translation is None:
+            translation = CauseTranslation(
+                cause_id=cause_id,
+                locale=item.locale,
+                title=item.title.strip(),
+                description=item.description.strip(),
+                category_label=item.category_label.strip(),
+            )
+            db.add(translation)
+        else:
+            translation.title = item.title.strip()
+            translation.description = item.description.strip()
+            translation.category_label = item.category_label.strip()
+        if item.locale == ContentLocale.EN:
+            cause.title = item.title.strip()
+            cause.description = item.description.strip()
+        saved.append(translation)
+
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        entity_type="cause_translation",
+        entity_id=cause_id,
+        action="CAUSE_TRANSLATIONS_UPSERTED",
+        new_values={"locales": [item.locale.value for item in items]},
+        context=context,
+    )
+    db.commit()
+    for translation in saved:
+        db.refresh(translation)
+    return saved
+
+
+def create_impact_example(
+    db: Session,
+    *,
+    cause_id: uuid.UUID,
+    payload: ImpactExampleCreateRequest,
+    actor: User,
+    context: RequestContext,
+) -> ImpactExample:
+    """Create a pending impact example and record the submission."""
+    if db.get(Cause, cause_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cause not found.")
+
+    example = ImpactExample(
+        cause_id=cause_id,
+        locale=payload.locale,
+        title=payload.title.strip(),
+        description=payload.description.strip(),
+        amount_paise=payload.amount_paise,
+        status=ImpactExampleStatus.PENDING,
+    )
+    db.add(example)
+    db.flush()
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        entity_type="impact_example",
+        entity_id=example.id,
+        action="IMPACT_EXAMPLE_CREATED",
+        new_values={"cause_id": str(cause_id), "amount_paise": example.amount_paise},
+        context=context,
+    )
+    db.commit()
+    db.refresh(example)
+    return example
+
+
+def review_impact_example(
+    db: Session,
+    *,
+    example_id: uuid.UUID,
+    new_status: ImpactExampleStatus,
+    reviewer: User,
+    context: RequestContext,
+) -> ImpactExample:
+    """Approve or reject an impact example and append the moderation decision."""
+    example = db.get(ImpactExample, example_id)
+    if example is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Impact example not found.",
+        )
+    if example.status != ImpactExampleStatus.PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only pending impact examples can be reviewed.",
+        )
+
+    previous_status = example.status
+    example.status = new_status
+    example.reviewed_by_user_id = reviewer.id
+    example.reviewed_at = utc_now()
+    record_audit_event(
+        db,
+        actor_user_id=reviewer.id,
+        entity_type="impact_example",
+        entity_id=example.id,
+        action="IMPACT_EXAMPLE_REVIEWED",
+        old_values={"status": previous_status.value},
+        new_values={"status": new_status.value},
+        context=context,
+    )
+    db.commit()
+    db.refresh(example)
+    return example
 
 
 def submit_utilization_report(
