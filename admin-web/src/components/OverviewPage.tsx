@@ -238,7 +238,7 @@ export function OverviewPage({ session }: OverviewPageProps) {
                     <span className="legend-item">
                       <span
                         className="legend-swatch"
-                        style={{ backgroundColor: "var(--accent-bronze)" }}
+                        style={{ backgroundColor: "#449dd1" }}
                       />
                       Monthly Usage
                     </span>
@@ -321,7 +321,7 @@ export function OverviewPage({ session }: OverviewPageProps) {
                             width={barWidth}
                             height={utilHeight}
                             rx="4"
-                            fill="#ff6b1a"
+                            fill="#449dd1"
                           >
                             <title>
                               {`${m.period} • Monthly Usage: ${formatPaiseToInr(m.utilization_paise)}`}
