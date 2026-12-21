@@ -42,12 +42,13 @@ describe("Role-based sidebar", () => {
     expect(sections).toEqual(["overview", "causes"]);
   });
 
-  it("grants SUPER_ADMIN all 7 sections", () => {
+  it("grants SUPER_ADMIN all 8 sections", () => {
     const sections = getPermittedSections(["SUPER_ADMIN"]).map((s) => s.id);
     expect(sections).toEqual([
       "overview",
       "kyc",
       "causes",
+      "donations",
       "users",
       "referrals",
       "ledger",
@@ -133,7 +134,8 @@ describe("Backend login and KYC review flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     await waitFor(() => screen.getByRole("button", { name: "KYC Review" }));
-    expect(screen.getByRole("button", { name: "Users" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Donors & Accounts" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Donations & Contributions" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Causes & Content" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "KYC Review" }));
@@ -232,7 +234,34 @@ describe("Admin M7 Part 2 pages", () => {
             pending_kyc_count: 3,
             active_causes_count: 6,
             total_donated_paise: 150000,
+            total_utilized_paise: 45000,
+            total_remaining_paise: 105000,
             total_audit_events: 8,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/admin/statistics")) {
+        return new Response(
+          JSON.stringify({
+            months: [
+              {
+                period: "2026-11",
+                donations_paise: 50000,
+                refunds_paise: 0,
+                net_donations_paise: 50000,
+                utilization_paise: 15000,
+                verified_donation_count: 2,
+              },
+              {
+                period: "2026-12",
+                donations_paise: 100000,
+                refunds_paise: 0,
+                net_donations_paise: 100000,
+                utilization_paise: 30000,
+                verified_donation_count: 3,
+              },
+            ],
           }),
           { status: 200 }
         );
@@ -331,9 +360,13 @@ describe("Admin M7 Part 2 pages", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await waitFor(() => screen.getByText(/₹1,500/i));
+    await waitFor(() => screen.getAllByText(/₹1,500/i)[0]);
+    expect(screen.getByText(/30% Utilized/i)).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Monthly donations and utilization chart" })
+    ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Users" }));
+    fireEvent.click(screen.getByRole("button", { name: "Donors & Accounts" }));
     await waitFor(() => screen.getByText("donor9@example.org"));
 
     fireEvent.click(screen.getByRole("button", { name: "Referrals" }));
@@ -410,6 +443,90 @@ describe("Protected KYC document access", () => {
           Authorization: "Bearer admin-jwt",
         }),
       })
+    );
+  });
+});
+
+describe("Donations & Contributions view and logout", () => {
+  it("loads /admin/donations and sends refresh_token to /auth/logout on Sign Out", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "admin-jwt",
+            refresh_token: "refresh-token-123",
+            expires_in_seconds: 1800,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "admin-1",
+            email: "admin@example.org",
+            full_name: "Synthetic Admin",
+            roles: ["SUPER_ADMIN"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/admin/donations")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "don-1",
+                donor_user_id: "u-9",
+                donor_full_name: "Synthetic Donor",
+                donor_email: "donor9@example.org",
+                idempotency_key: "idem-001",
+                amount_paise: 25000,
+                currency: "INR",
+                status: "PAID",
+                payment_attempt_id: "att-1",
+                payment_provider: "MOCK",
+                payment_status: "SUCCEEDED",
+                verified_payment_id: "ver-1",
+                allocations: [
+                  { cause_id: "c-1", cause_title: "Vihara Healthcare", amount_paise: 25000 },
+                ],
+                created_at: "2026-12-10T10:00:00Z",
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ message: "ok" }), { status: 200 });
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Admin Log In" })[0]);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "admin@example.org" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "pass123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => screen.getByRole("button", { name: "Donations & Contributions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Donations & Contributions" }));
+    await waitFor(() => screen.getByText(/Vihara Healthcare/i));
+    expect(screen.getByText("₹250")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/auth/logout",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ refresh_token: "refresh-token-123" }),
+        })
+      )
     );
   });
 });

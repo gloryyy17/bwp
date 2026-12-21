@@ -1,15 +1,18 @@
 import type {
   AccountStatus,
   AdminAuditEvent,
+  AdminDonationItem,
   AdminLedgerEntry,
   AdminOverview,
   AdminReferralItem,
+  AdminStatisticsResponse,
   AdminUserItem,
   AuthenticatedUser,
   CauseItem,
   CauseStatus,
   CauseTranslation,
   ContentLocale,
+  DonationIntentStatus,
   ImpactExample,
   KycQueueItem,
   KycReviewDetail,
@@ -20,7 +23,21 @@ import type {
   UtilizationReport,
 } from "../types";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+export function resolveApiBase(rawBase?: string): string {
+  const trimmed = (rawBase ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) {
+    return "/api/v1";
+  }
+  if (/\/api\/v1$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return `${trimmed}/api/v1`;
+  }
+  return trimmed;
+}
+
+const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE_URL);
 
 async function requestJson<T>(
   path: string,
@@ -79,6 +96,17 @@ export const apiClient = {
     });
   },
 
+  logout(accessToken: string, refreshToken: string): Promise<{ message: string }> {
+    return requestJson<{ message: string }>(
+      "/auth/logout",
+      {
+        method: "POST",
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      },
+      accessToken
+    );
+  },
+
   getCurrentUser(token: string): Promise<AuthenticatedUser> {
     return requestJson<AuthenticatedUser>("/auth/me", {}, token);
   },
@@ -98,14 +126,67 @@ export const apiClient = {
     return requestJson<AdminOverview>("/admin/overview", {}, token);
   },
 
+  getAdminStatistics(token: string, months = 6): Promise<AdminStatisticsResponse> {
+    return requestJson<AdminStatisticsResponse>(`/admin/statistics?months=${months}`, {}, token);
+  },
+
+  listAdminDonations(
+    token: string,
+    params: {
+      search?: string;
+      statusFilter?: DonationIntentStatus | "";
+      limit?: number;
+      offset?: number;
+    } = {}
+  ): Promise<{ items: AdminDonationItem[]; total: number }> {
+    const query = new URLSearchParams();
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    if (params.statusFilter) query.set("status_filter", params.statusFilter);
+    query.set("limit", String(params.limit ?? 50));
+    query.set("offset", String(params.offset ?? 0));
+    return requestJson<{ items: AdminDonationItem[]; total: number }>(
+      `/admin/donations?${query.toString()}`,
+      {},
+      token
+    );
+  },
+
+  async downloadPaymentDocument(
+    token: string,
+    paymentAttemptId: string,
+    kind: "certificate" | "receipt"
+  ): Promise<Blob> {
+    const response = await fetch(`${API_BASE}/payments/attempts/${paymentAttemptId}/${kind}.pdf`, {
+      headers: {
+        Accept: "application/pdf",
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      let message = `Request failed (${response.status})`;
+      try {
+        const body = (await response.json()) as { detail?: string; error?: { message?: string } };
+        message = body.error?.message ?? body.detail ?? message;
+      } catch {
+        // Keep status text
+      }
+      throw new Error(message);
+    }
+    return response.blob();
+  },
+
   listKycQueue(
     token: string,
-    statusFilter?: KycStatus
+    statusFilter?: KycStatus,
+    limit = 50,
+    offset = 0
   ): Promise<{ items: KycQueueItem[]; total: number }> {
-    const query = statusFilter
-      ? `?status_filter=${encodeURIComponent(statusFilter)}`
-      : "";
-    return requestJson<KycQueueItem[]>(`/kyc/queue${query}`, {}, token).then(
+    const params = new URLSearchParams();
+    if (statusFilter) params.set("status_filter", statusFilter);
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+    return requestJson<KycQueueItem[]>(`/kyc/queue?${params.toString()}`, {}, token).then(
       (items) => ({ items, total: items.length })
     );
   },
@@ -341,8 +422,19 @@ export const apiClient = {
     );
   },
 
-  listAdminUsers(token: string): Promise<{ items: AdminUserItem[]; total: number }> {
-    return requestJson("/admin/users", {}, token);
+  listAdminUsers(
+    token: string,
+    search?: string,
+    limit = 50,
+    offset = 0
+  ): Promise<{ items: AdminUserItem[]; total: number }> {
+    const params = new URLSearchParams();
+    if (search?.trim()) params.set("search", search.trim());
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+    const qs = params.toString();
+    const path = search?.trim() || limit !== 50 || offset !== 0 ? `/admin/users?${qs}` : "/admin/users";
+    return requestJson(path, {}, token);
   },
 
   updateUserAccountStatus(
@@ -361,8 +453,20 @@ export const apiClient = {
     );
   },
 
-  listAdminReferrals(token: string): Promise<{ items: AdminReferralItem[]; total: number }> {
-    return requestJson("/admin/referrals", {}, token);
+  listAdminReferrals(
+    token: string,
+    search?: string,
+    limit = 50,
+    offset = 0
+  ): Promise<{ items: AdminReferralItem[]; total: number }> {
+    const params = new URLSearchParams();
+    if (search?.trim()) params.set("search", search.trim());
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+    const qs = params.toString();
+    const path =
+      search?.trim() || limit !== 50 || offset !== 0 ? `/admin/referrals?${qs}` : "/admin/referrals";
+    return requestJson(path, {}, token);
   },
 
   createReferralCode(
@@ -396,11 +500,14 @@ export const apiClient = {
 
   async listAdminLedger(
     token: string,
-    entryType?: LedgerEntryType
+    entryType?: LedgerEntryType,
+    limit = 200,
+    offset = 0
   ): Promise<{ items: AdminLedgerEntry[]; total: number }> {
     const params = new URLSearchParams();
     if (entryType) params.set("entry_type", entryType);
-    params.set("limit", "200");
+    params.set("limit", String(limit));
+    if (offset > 0) params.set("offset", String(offset));
     const items = await requestJson<AdminLedgerEntry[]>(
       `/payments/ledger?${params.toString()}`,
       {},
@@ -412,11 +519,15 @@ export const apiClient = {
   async listAdminAuditEvents(
     token: string,
     entityType?: string,
-    action?: string
+    action?: string,
+    limit = 50,
+    offset = 0
   ): Promise<{ items: AdminAuditEvent[]; total: number }> {
     const params = new URLSearchParams();
     if (entityType) params.set("entity_type", entityType);
     if (action) params.set("action", action);
+    if (limit !== 50) params.set("limit", String(limit));
+    if (offset > 0) params.set("offset", String(offset));
     const qs = params.toString() ? `?${params.toString()}` : "";
     const res = await requestJson<
       AdminAuditEvent[] | { items: AdminAuditEvent[]; total: number }

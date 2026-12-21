@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { apiClient } from "./api/client";
 import { AuditLogPage } from "./components/AuditLogPage";
 import { CausesEditorPage } from "./components/CausesEditorPage";
+import { DonationsPage } from "./components/DonationsPage";
 import { KycReviewPage } from "./components/KycReviewPage";
 import { LandingPage } from "./components/LandingPage";
 import { LedgerPage } from "./components/LedgerPage";
@@ -15,6 +17,18 @@ export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [showLogin, setShowLogin] = useState(false);
   const [activeSection, setActiveSection] = useState<NavSection>("overview");
+
+  async function handleLogout() {
+    const active = session;
+    setSession(null);
+    if (active?.refreshToken) {
+      try {
+        await apiClient.logout(active.accessToken, active.refreshToken);
+      } catch {
+        // Local session is already cleared even if token was already expired/revoked.
+      }
+    }
+  }
 
   if (!session) {
     if (!showLogin) {
@@ -43,12 +57,13 @@ export function App() {
         session={session}
         activeSection={currentSection}
         onSelect={setActiveSection}
-        onLogout={() => setSession(null)}
+        onLogout={() => void handleLogout()}
       />
       <main className="main">
         {currentSection === "overview" && <OverviewPage session={session} />}
         {currentSection === "kyc" && <KycReviewPage session={session} />}
         {currentSection === "causes" && <CausesEditorPage session={session} />}
+        {currentSection === "donations" && <DonationsPage session={session} />}
         {currentSection === "users" && <UsersPage session={session} />}
         {currentSection === "referrals" && <ReferralsPage session={session} />}
         {currentSection === "ledger" && <LedgerPage session={session} />}

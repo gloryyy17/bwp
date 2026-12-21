@@ -91,6 +91,7 @@ def register(
         phone=payload.phone,
         password=payload.password,
         context=context,
+        referral_code=payload.referral_code,
     )
     return _to_user_read(user, roles)
 

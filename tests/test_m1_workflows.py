@@ -1272,3 +1272,348 @@ def test_admin_causes_content_funds_and_image_upload(
         )
         == 2
     )
+
+
+def test_custom_referral_transparency_and_admin_donations_contracts(
+    api_client: TestClient,
+    db_session: Session,
+) -> None:
+    """Verify custom admin referral codes, public transparency summary, and admin donations."""
+    _seed_user_with_roles(
+        db_session,
+        email="contract-admin@bwp.org",
+        full_name="Contract Admin",
+        roles=("SUPER_ADMIN",),
+        kyc_status=KYCStatus.APPROVED,
+    )
+    _seed_user_with_roles(
+        db_session,
+        email="contract-donor@bwp.org",
+        full_name="Contract Donor",
+        roles=("DONOR",),
+        kyc_status=KYCStatus.APPROVED,
+    )
+    admin_headers = _login_headers(api_client, "contract-admin@bwp.org")
+    donor_headers = _login_headers(api_client, "contract-donor@bwp.org")
+
+    # Donor cannot issue custom referral code; Admin can
+    donor_custom = api_client.post(
+        "/api/v1/referrals/codes",
+        json={"custom_code": "BWP-DONOR99"},
+        headers=donor_headers,
+    )
+    assert donor_custom.status_code == 403
+
+    admin_custom = api_client.post(
+        "/api/v1/referrals/codes",
+        json={"custom_code": "bwp-sangha26"},
+        headers=admin_headers,
+    )
+    assert admin_custom.status_code == 201
+    assert admin_custom.json()["code"] == "BWP-SANGHA26"
+
+    dup_custom = api_client.post(
+        "/api/v1/referrals/codes",
+        json={"custom_code": "BWP-SANGHA26"},
+        headers=admin_headers,
+    )
+    assert dup_custom.status_code == 409
+
+    # Create one active and one paused cause
+    active_cause = api_client.post(
+        "/api/v1/causes",
+        json={
+            "title": "Monastic Healthcare",
+            "description": "Essential medicines and regular health checkups.",
+            "category": "HEALTHCARE",
+            "min_allocation_paise": 1000,
+            "goal_paise": 100000,
+        },
+        headers=admin_headers,
+    )
+    assert active_cause.status_code == 201
+    active_id = active_cause.json()["id"]
+
+    paused_cause = api_client.post(
+        "/api/v1/causes",
+        json={
+            "title": "Paused Education Drive",
+            "description": "Temporarily paused community education initiative.",
+            "category": "EDUCATION",
+            "min_allocation_paise": 1000,
+            "goal_paise": 100000,
+        },
+        headers=admin_headers,
+    )
+    assert paused_cause.status_code == 201
+    paused_id = paused_cause.json()["id"]
+    api_client.patch(
+        f"/api/v1/causes/{paused_id}",
+        json={"status": "PAUSED", "status_remarks": "Draft pause"},
+        headers=admin_headers,
+    )
+
+    public_causes = api_client.get("/api/v1/causes?include_all=true")
+    assert public_causes.status_code == 200
+    assert [c["id"] for c in public_causes.json()] == [active_id]
+
+    admin_causes = api_client.get("/api/v1/causes?include_all=true", headers=admin_headers)
+    assert admin_causes.status_code == 200
+    assert {c["id"] for c in admin_causes.json()} == {active_id, paused_id}
+
+    # Paid donation + transparency summary + /admin/donations + search filters
+    intent = api_client.post(
+        "/api/v1/donations/intents",
+        json={
+            "idempotency_key": f"idem-{uuid.uuid4()}",
+            "currency": "INR",
+            "allocations": [{"cause_id": active_id, "amount_paise": 30000}],
+        },
+        headers=donor_headers,
+    )
+    assert intent.status_code == 201
+    attempt = api_client.post(
+        "/api/v1/payments/attempts",
+        json={"donation_intent_id": intent.json()["id"], "provider": "MOCK"},
+        headers=donor_headers,
+    )
+    assert attempt.status_code == 201
+    wh_body = (
+        f'{{"provider_order_id":"{attempt.json()["provider_order_id"]}",'
+        f'"provider_payment_id":"pay_contract_1","event_status":"SUCCEEDED","amount_paise":30000}}'
+    ).encode()
+    wh_sig = compute_webhook_signature(
+        wh_body, get_settings().PAYMENT_WEBHOOK_SECRET.get_secret_value()
+    )
+    wh_resp = api_client.post(
+        "/api/v1/payments/webhooks/MOCK",
+        content=wh_body,
+        headers={"Content-Type": "application/json", "X-Webhook-Signature": wh_sig},
+    )
+    assert wh_resp.status_code == 200
+
+    summary = api_client.get("/api/v1/transparency/summary")
+    assert summary.status_code == 200
+    assert summary.json()["total_collected_paise"] == 30000
+    assert len(summary.json()["cause_breakdowns"]) == 1
+
+    donations = api_client.get(
+        "/api/v1/admin/donations?search=contract-donor", headers=admin_headers
+    )
+    assert donations.status_code == 200
+    assert donations.json()["total"] == 1
+    row = donations.json()["items"][0]
+    assert row["donor_email"] == "contract-donor@bwp.org"
+    assert row["verified_payment_id"] is not None
+    assert row["allocations"][0]["cause_title"] == "Monastic Healthcare"
+
+    users_search = api_client.get(
+        "/api/v1/admin/users?search=contract-donor", headers=admin_headers
+    )
+    assert users_search.status_code == 200
+    assert users_search.json()["total"] == 1
+
+    ref_search = api_client.get("/api/v1/admin/referrals?search=SANGHA26", headers=admin_headers)
+    assert ref_search.status_code == 200
+    assert ref_search.json()["total"] == 1
+
+
+def test_full_end_to_end_donor_referral_kyc_donation_and_admin_lifecycle(
+    api_client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise the complete E2E workflow across referral, register, KYC, donation, and audit."""
+    from tests.test_kyc_storage import _MemorySupabaseTransport, _synthetic_pdf
+
+    transport = _MemorySupabaseTransport()
+    storage = KYCObjectStorage(
+        supabase_url="https://scwaolrnqowcuzjnebdt.supabase.co",
+        secret_key="sb_secret_synthetic-e2e-test-key",
+        encryption_key=b"\x33" * 32,
+        transport=transport,
+    )
+    app.dependency_overrides[get_kyc_storage] = lambda: storage
+    monkeypatch.setattr("app.api.v1.kyc.get_kyc_storage", lambda: storage)
+
+    try:
+        _seed_user_with_roles(
+            db_session,
+            email="e2e-superadmin@bwp.org",
+            full_name="E2E Super Admin",
+            roles=("SUPER_ADMIN",),
+            kyc_status=KYCStatus.APPROVED,
+        )
+        admin_headers = _login_headers(api_client, "e2e-superadmin@bwp.org")
+
+        # 1. Admin creates cause and official referral code
+        cause_resp = api_client.post(
+            "/api/v1/causes",
+            json={
+                "title": "E2E Sangha Welfare Clinic",
+                "description": "Medical aid and medicine distribution for rural communities.",
+                "category": "HEALTHCARE",
+                "min_allocation_paise": 5000,
+                "goal_paise": 500000,
+            },
+            headers=admin_headers,
+        )
+        assert cause_resp.status_code == 201
+        cause_id = cause_resp.json()["id"]
+
+        ref_resp = api_client.post(
+            "/api/v1/referrals/codes",
+            json={"custom_code": "BWP-E2E2026"},
+            headers=admin_headers,
+        )
+        assert ref_resp.status_code == 201
+
+        # 2. Invalid referral code fails registration without leaving orphan user
+        bad_reg = api_client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Invalid Referral Donor",
+                "email": "bad-ref@bwp.org",
+                "password": "StrongPassword123!",
+                "referral_code": "DOES-NOT-EXIST",
+            },
+        )
+        assert bad_reg.status_code == 404
+        assert db_session.scalar(select(User).where(User.email == "bad-ref@bwp.org")) is None
+
+        # 3. Valid registration with referral code + login
+        reg_resp = api_client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "E2E Donor",
+                "email": "e2e-donor@bwp.org",
+                "phone": "+919800001122",
+                "password": "StrongPassword123!",
+                "referral_code": "BWP-E2E2026",
+            },
+        )
+        assert reg_resp.status_code == 201
+
+        login_resp = api_client.post(
+            "/api/v1/auth/login",
+            json={"email": "e2e-donor@bwp.org", "password": "StrongPassword123!"},
+        )
+        assert login_resp.status_code == 200
+        donor_tokens = login_resp.json()
+        donor_headers = {"Authorization": f"Bearer {donor_tokens['access_token']}"}
+
+        # 4. Synthetic encrypted KYC upload & Super Admin review/download/approve
+        pdf_bytes = _synthetic_pdf()
+        upload_resp = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            content=pdf_bytes,
+            headers={**donor_headers, "Content-Type": "application/pdf"},
+        )
+        assert upload_resp.status_code == 201
+        submission_id = upload_resp.json()["id"]
+
+        # Unauthenticated or non-super-admin download rejected
+        assert (
+            api_client.get(
+                f"/api/v1/kyc/submissions/{submission_id}/document",
+                headers=donor_headers,
+            ).status_code
+            == 403
+        )
+
+        doc_resp = api_client.get(
+            f"/api/v1/kyc/submissions/{submission_id}/document",
+            headers=admin_headers,
+        )
+        assert doc_resp.status_code == 200
+        assert doc_resp.content == pdf_bytes
+
+        approve_resp = api_client.post(
+            f"/api/v1/kyc/submissions/{submission_id}/review",
+            json={"action": "APPROVE", "remarks": "Synthetic E2E verified"},
+            headers=admin_headers,
+        )
+        assert approve_resp.status_code == 200
+
+        # 5. Donation intent -> PaymentAttempt -> Signed Webhook -> Receipt PDF -> Admin Views
+        intent_resp = api_client.post(
+            "/api/v1/donations/intents",
+            json={
+                "idempotency_key": f"e2e-idem-{uuid.uuid4()}",
+                "currency": "INR",
+                "allocations": [{"cause_id": cause_id, "amount_paise": 25000}],
+            },
+            headers=donor_headers,
+        )
+        assert intent_resp.status_code == 201
+
+        attempt_resp = api_client.post(
+            "/api/v1/payments/attempts",
+            json={"donation_intent_id": intent_resp.json()["id"], "provider": "MOCK"},
+            headers=donor_headers,
+        )
+        assert attempt_resp.status_code == 201
+        attempt_id = attempt_resp.json()["id"]
+
+        wh_body = (
+            f'{{"provider_order_id":"{attempt_resp.json()["provider_order_id"]}",'
+            f'"provider_payment_id":"pay_e2e_01","event_status":"SUCCEEDED","amount_paise":25000}}'
+        ).encode()
+        wh_sig = compute_webhook_signature(
+            wh_body, get_settings().PAYMENT_WEBHOOK_SECRET.get_secret_value()
+        )
+        wh_resp = api_client.post(
+            "/api/v1/payments/webhooks/MOCK",
+            content=wh_body,
+            headers={"Content-Type": "application/json", "X-Webhook-Signature": wh_sig},
+        )
+        assert wh_resp.status_code == 200
+        assert wh_resp.json()["status"] == "SUCCEEDED"
+
+        receipt_resp = api_client.get(
+            f"/api/v1/payments/attempts/{attempt_id}/receipt.pdf",
+            headers=donor_headers,
+        )
+        assert receipt_resp.status_code == 200
+        assert receipt_resp.content.startswith(b"%PDF-")
+
+        overview_resp = api_client.get("/api/v1/admin/overview", headers=admin_headers)
+        assert overview_resp.status_code == 200
+        assert overview_resp.json()["total_donated_paise"] == 25000
+
+        # 6. Donor logout revokes refresh token
+        logout_resp = api_client.post(
+            "/api/v1/auth/logout",
+            json={"refresh_token": donor_tokens["refresh_token"]},
+            headers=donor_headers,
+        )
+        assert logout_resp.status_code == 200
+        assert (
+            api_client.post(
+                "/api/v1/auth/refresh",
+                json={"refresh_token": donor_tokens["refresh_token"]},
+            ).status_code
+            == 401
+        )
+    finally:
+        app.dependency_overrides.pop(get_kyc_storage, None)
+        storage.close()
+
+
+def test_register_normalizes_blank_optional_phone_and_referral_code(
+    api_client: TestClient,
+) -> None:
+    resp = api_client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Optional Fields Donor",
+            "email": "optional-donor@bwp.org",
+            "phone": "   ",
+            "password": "StrongPassword123!",
+            "referral_code": "",
+        },
+    )
+    assert resp.status_code == 201
+    payload = resp.json()
+    assert payload["phone"] is None
+    assert payload["email"] == "optional-donor@bwp.org"

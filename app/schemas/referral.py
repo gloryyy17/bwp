@@ -1,9 +1,30 @@
 """Pydantic v2 schemas for referral code generation and redemption."""
 
+import re
 import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class ReferralCodeCreateRequest(BaseModel):
+    """Optional payload allowing admins to specify a custom referral code."""
+
+    custom_code: str | None = Field(default=None, min_length=4, max_length=32)
+
+    @field_validator("custom_code")
+    @classmethod
+    def normalize_custom_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        if not normalized:
+            return None
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{2,30}[A-Z0-9]", normalized):
+            raise ValueError(
+                "custom_code must be 4-32 alphanumeric characters (hyphens or underscores allowed)"
+            )
+        return normalized
 
 
 class ReferralCodeRead(BaseModel):

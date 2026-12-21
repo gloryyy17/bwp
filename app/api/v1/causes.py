@@ -5,7 +5,13 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_request_context, get_user_roles, require_roles
+from app.api.deps import (
+    get_current_user,
+    get_optional_user,
+    get_request_context,
+    get_user_roles,
+    require_roles,
+)
 from app.core.database import get_db
 from app.models.cause import CauseStatus, ContentLocale
 from app.models.user import User
@@ -67,14 +73,22 @@ def get_causes(
     offset: int = Query(default=0, ge=0),
     locale: ContentLocale = Query(default=ContentLocale.EN),
     include_all: bool = Query(default=False),
+    optional_user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ) -> list[CauseRead]:
     """List causes with optional filters and localized content."""
     response.headers["Cache-Control"] = "no-store"
-    _ = include_all
+    effective_status = status_filter
+    if effective_status is None:
+        can_view_all = False
+        if include_all and optional_user is not None:
+            roles = set(get_user_roles(db, optional_user.id))
+            can_view_all = bool(roles & {"ADMIN", "SUPER_ADMIN", "CONTENT_ADMIN"})
+        if not can_view_all:
+            effective_status = CauseStatus.ACTIVE
     items = list_causes(
         db,
-        status_filter=status_filter,
+        status_filter=effective_status,
         category=category,
         limit=limit,
         offset=offset,

@@ -28,6 +28,8 @@ from app.schemas.cause import (
     CauseUpdateRequest,
     ImpactExampleCreateRequest,
     ImpactExampleRead,
+    TransparencyBreakdownRead,
+    TransparencySummaryRead,
     UtilizationReportCreateRequest,
     UtilizationReportRead,
 )
@@ -50,9 +52,58 @@ def compute_cause_financials(db: Session, cause_id: uuid.UUID) -> tuple[int, int
             UtilizationReport.status == UtilizationReportStatus.VERIFIED,
         )
     )
-    collected_total = int(collected or 0)
-    utilized_total = int(utilized or 0)
-    return collected_total, utilized_total, max(collected_total - utilized_total, 0)
+    total_collected = int(collected or 0)
+    total_utilized = int(utilized or 0)
+    return total_collected, total_utilized, max(total_collected - total_utilized, 0)
+
+
+def get_transparency_summary(db: Session) -> TransparencySummaryRead:
+    """Compute public transparency totals across active causes and verified reports."""
+    active_causes = list(
+        db.scalars(
+            select(Cause)
+            .where(Cause.status == CauseStatus.ACTIVE)
+            .order_by(Cause.created_at.desc())
+        ).all()
+    )
+    breakdowns: list[TransparencyBreakdownRead] = []
+    total_collected = 0
+    total_utilized = 0
+    for cause in active_causes:
+        collected, utilized, remaining = compute_cause_financials(db, cause.id)
+        total_collected += collected
+        total_utilized += utilized
+        breakdowns.append(
+            TransparencyBreakdownRead(
+                cause_id=cause.id,
+                title=cause.title,
+                category=cause.category,
+                image_url=cause.image_url,
+                goal_paise=cause.goal_paise,
+                min_allocation_paise=cause.min_allocation_paise,
+                collected_paise=collected,
+                utilized_paise=utilized,
+                remaining_paise=remaining,
+            )
+        )
+
+    recent_reports = list(
+        db.scalars(
+            select(UtilizationReport)
+            .where(UtilizationReport.status == UtilizationReportStatus.VERIFIED)
+            .order_by(UtilizationReport.verified_at.desc(), UtilizationReport.submitted_at.desc())
+            .limit(10)
+        ).all()
+    )
+    return TransparencySummaryRead(
+        total_collected_paise=total_collected,
+        total_utilized_paise=total_utilized,
+        total_remaining_paise=max(total_collected - total_utilized, 0),
+        cause_breakdowns=breakdowns,
+        recent_verified_reports=[
+            UtilizationReportRead.model_validate(rep) for rep in recent_reports
+        ],
+    )
 
 
 def serialize_cause(

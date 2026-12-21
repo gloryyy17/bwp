@@ -1,31 +1,37 @@
 # Deployment Guide
 
-No deployment was performed.
+Render deployment Blueprint is prepared in `render.yaml` (`autoDeploy: false`). No live deployment has been triggered yet.
 
-## Backend
+## Backend (`bwp-backend` on Render)
 
-Configure production environment variables through the hosting provider. Required values include:
+- **Build command**: `pip install .`
+- **Start command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
+- **Health check path**: `/health`
+
+Configure these production environment variables in Render (never commit real values):
 
 - `ENVIRONMENT=production`
-- `DATABASE_URL`
-- `SECRET_KEY`
-- `ALLOWED_ORIGINS`
-- `SUPABASE_URL`
-- `SUPABASE_SECRET_KEY`
-- `KYC_ENCRYPTION_KEY`
+- `MOCK_MODE=false`
+- `DATABASE_URL` (Supabase PostgreSQL Session Pooler URL with `?sslmode=require` — Render requires IPv4-compatible pooler)
+- `SECRET_KEY` (>= 32-char random secret)
+- `ALLOWED_ORIGINS` (exact deployed Admin Dashboard HTTPS origin, e.g. `https://bwp-admin-web.onrender.com`)
+- `SUPABASE_URL` (`https://scwaolrnqowcuzjnebdt.supabase.co`)
+- `SUPABASE_SECRET_KEY` (`sb_secret_...`)
+- `KYC_ENCRYPTION_KEY` (base64-encoded 32-byte key)
+- `PAYMENT_WEBHOOK_SECRET` (optional until live gateway webhooks are enabled)
 
-Build and start commands must be reviewed against the target host. Run Alembic migrations only after backup and staging approval.
+Run Alembic migrations manually only after backup verification and explicit production approval (never in Render build/start hooks).
 
-## Admin
+## Admin Dashboard (`bwp-admin-web` Static Site on Render)
 
-Build with `npm run build` and serve `admin-web/dist/`. Configure `VITE_API_BASE_URL` to the deployed FastAPI `/api/v1` URL.
+- **Root directory**: `admin-web`
+- **Build command**: `npm ci && npm run build`
+- **Publish directory**: `dist`
+- **SPA rewrite**: `/*` -> `/index.html`
+- **Environment variable**: `VITE_API_BASE_URL=https://<your-backend-service>.onrender.com/api/v1`
 
 ## Remaining Approval Gates
 
-- Production database migration
-- Production data transfer
-- Production backup creation
-- Restore testing
-- Refresh-token revocation
-- KYC legacy document migration
-- Storage bucket changes
+- Render account authentication & live service deployment (`bwp-backend` + `bwp-admin-web`)
+- Optional seeding / bootstrap of initial `SUPER_ADMIN` and cause records in `scwaolrnqowcuzjnebdt` (currently clean with `0` application rows per Option B)
+- APK rebuild pointing `BWP_API_BASE_URL` to the deployed Render backend URL (final phase)

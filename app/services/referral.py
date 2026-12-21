@@ -24,11 +24,26 @@ def create_referral_code(
     *,
     owner: User,
     context: RequestContext,
+    custom_code: str | None = None,
+    is_admin: bool = False,
 ) -> ReferralCode:
-    """Generate a unique active referral code for the authenticated user."""
-    code_str = _generate_code_string()
-    while db.scalar(select(ReferralCode.id).where(ReferralCode.code == code_str)) is not None:
+    """Generate a unique active referral code (or custom admin code) for the user."""
+    if custom_code is not None:
+        if not is_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only administrators can issue custom referral codes.",
+            )
+        if db.scalar(select(ReferralCode.id).where(ReferralCode.code == custom_code)) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Referral code already exists.",
+            )
+        code_str = custom_code
+    else:
         code_str = _generate_code_string()
+        while db.scalar(select(ReferralCode.id).where(ReferralCode.code == code_str)) is not None:
+            code_str = _generate_code_string()
 
     referral_code = ReferralCode(user_id=owner.id, code=code_str, is_active=True)
     db.add(referral_code)

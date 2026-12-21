@@ -28,6 +28,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     phone: str | None = Field(default=None, min_length=7, max_length=20)
     password: str = Field(min_length=8, max_length=72)
+    referral_code: str | None = Field(default=None, min_length=4, max_length=32)
 
     @field_validator("full_name")
     @classmethod
@@ -42,19 +43,31 @@ class RegisterRequest(BaseModel):
     def normalize_email(cls, value: EmailStr) -> str:
         return str(value).strip().lower()
 
-    @field_validator("phone")
+    @field_validator("phone", mode="before")
     @classmethod
     def normalize_phone(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        stripped = value.strip()
-        return stripped or None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
 
     @field_validator("password")
     @classmethod
     def validate_password_bytes(cls, value: str) -> str:
         if len(value.encode("utf-8")) > MAX_BCRYPT_PASSWORD_BYTES:
             raise ValueError("Password exceeds 72 UTF-8 bytes limit.")
+        return value
+
+    @field_validator("referral_code", mode="before")
+    @classmethod
+    def normalize_referral_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip().upper()
+            return stripped or None
         return value
 
 

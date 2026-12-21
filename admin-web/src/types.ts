@@ -11,6 +11,7 @@ export type NavSection =
   | "overview"
   | "kyc"
   | "causes"
+  | "donations"
   | "users"
   | "referrals"
   | "ledger"
@@ -18,6 +19,7 @@ export type NavSection =
 
 export interface AuthSession {
   accessToken: string;
+  refreshToken?: string;
   userId: string;
   email: string;
   fullName: string;
@@ -162,6 +164,50 @@ export interface AdminOverview {
   total_utilized_paise?: number;
   total_remaining_paise?: number;
   total_audit_events: number;
+}
+
+export interface AdminStatisticsMonth {
+  period: string;
+  donations_paise: number;
+  refunds_paise: number;
+  net_donations_paise: number;
+  utilization_paise: number;
+  verified_donation_count: number;
+}
+
+export interface AdminStatisticsResponse {
+  months: AdminStatisticsMonth[];
+}
+
+export interface AdminDonationAllocation {
+  cause_id: string;
+  cause_title: string;
+  amount_paise: number;
+}
+
+export type DonationIntentStatus =
+  | "CREATED"
+  | "PENDING_PAYMENT"
+  | "PAID"
+  | "FAILED"
+  | "CANCELLED"
+  | "REFUNDED";
+
+export interface AdminDonationItem {
+  id: string;
+  donor_user_id: string;
+  donor_full_name: string;
+  donor_email: string;
+  idempotency_key: string;
+  amount_paise: number;
+  currency: string;
+  status: DonationIntentStatus;
+  payment_attempt_id: string | null;
+  payment_provider: string | null;
+  payment_status: string | null;
+  verified_payment_id: string | null;
+  allocations: AdminDonationAllocation[];
+  created_at: string;
 }
 
 export type AccountStatus = "ACTIVE" | "SUSPENDED";

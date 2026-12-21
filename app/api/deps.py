@@ -67,6 +67,26 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User | None:
+    """Resolve active authenticated user when Bearer credentials are provided."""
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials, settings)
+        user_id = uuid.UUID(str(payload["sub"]))
+    except (JWTError, ValueError, KeyError):
+        return None
+
+    user = db.get(User, user_id)
+    if user is None or user.account_status != AccountStatus.ACTIVE:
+        return None
+    return user
+
+
 def require_roles(*allowed_roles: str) -> Callable[..., User]:
     """Dependency factory enforcing server-side role membership."""
     normalized_allowed = {role.upper() for role in allowed_roles}

@@ -21,6 +21,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.access import OTPPurpose, OTPVerification, RefreshToken, Role, UserRole
+from app.models.referral import ReferralCode, ReferralRedemption
 from app.models.user import AccountStatus, User
 from app.schemas.auth import RoleName
 from app.services.audit import RequestContext, record_audit_event
@@ -45,6 +46,7 @@ def register_user(
     phone: str | None,
     password: str,
     context: RequestContext,
+    referral_code: str | None = None,
 ) -> tuple[User, list[str]]:
     """Create a new active user with hashed password, default DONOR role, and audit entry."""
     existing_email = db.scalar(select(User.id).where(User.email == email))
@@ -61,6 +63,20 @@ def register_user(
                 detail="An account with this phone number already exists.",
             )
 
+    matched_referral: ReferralCode | None = None
+    if referral_code is not None:
+        matched_referral = db.scalar(select(ReferralCode).where(ReferralCode.code == referral_code))
+        if matched_referral is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Referral code not found.",
+            )
+        if not matched_referral.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Referral code is inactive.",
+            )
+
     user = User(
         full_name=full_name,
         email=email,
@@ -72,6 +88,26 @@ def register_user(
 
     donor_role = _get_or_create_role(db, RoleName.DONOR)
     db.add(UserRole(user_id=user.id, role_id=donor_role.id))
+
+    if matched_referral is not None:
+        redemption = ReferralRedemption(
+            referral_code_id=matched_referral.id,
+            referred_user_id=user.id,
+        )
+        db.add(redemption)
+        db.flush()
+        record_audit_event(
+            db,
+            actor_user_id=user.id,
+            entity_type="referral_redemption",
+            entity_id=redemption.id,
+            action="REFERRAL_REDEEMED",
+            new_values={
+                "referral_code_id": str(matched_referral.id),
+                "code": matched_referral.code,
+            },
+            context=context,
+        )
 
     record_audit_event(
         db,

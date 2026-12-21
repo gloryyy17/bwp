@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models.donation import DonationIntentStatus
+from app.models.payment import PaymentAttemptStatus, PaymentProvider
 from app.models.user import AccountStatus, KYCStatus
 
 
@@ -110,3 +112,37 @@ class AdminCauseFundsUpdateResponse(BaseModel):
     total_collected_paise: int
     total_utilized_paise: int
     available_balance_paise: int
+
+
+class AdminDonationAllocationRead(BaseModel):
+    """Per-cause allocation line within an admin donation view."""
+
+    cause_id: uuid.UUID
+    cause_title: str
+    amount_paise: int
+
+
+class AdminDonationRead(BaseModel):
+    """Aggregated donation and contribution record for administrative review."""
+
+    id: uuid.UUID
+    donor_user_id: uuid.UUID
+    donor_full_name: str
+    donor_email: str
+    idempotency_key: str
+    amount_paise: int
+    currency: str
+    status: DonationIntentStatus
+    payment_attempt_id: uuid.UUID | None = None
+    payment_provider: PaymentProvider | None = None
+    payment_status: PaymentAttemptStatus | None = None
+    verified_payment_id: uuid.UUID | None = None
+    allocations: list[AdminDonationAllocationRead]
+    created_at: datetime
+
+
+class AdminDonationListRead(BaseModel):
+    """Paginated administrative donations and contributions list."""
+
+    items: list[AdminDonationRead]
+    total: int

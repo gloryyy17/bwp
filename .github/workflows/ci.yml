@@ -1,15 +1,17 @@
-name: Backend CI
+name: BWP CI
 
 on:
   push:
     branches:
       - main
+      - pratham
   pull_request:
     branches:
       - main
+      - pratham
 
 jobs:
-  verify:
+  backend:
     runs-on: ubuntu-latest
 
     services:
@@ -81,3 +83,29 @@ jobs:
 
       - name: Run Pytest
         run: pytest -v
+
+  admin-web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin-web/package-lock.json
+
+      - name: Install Admin Dashboard dependencies
+        working-directory: admin-web
+        run: npm ci
+
+      - name: Run Admin Dashboard tests
+        working-directory: admin-web
+        run: npm test
+
+      - name: Build Admin Dashboard
+        working-directory: admin-web
+        run: npm run build

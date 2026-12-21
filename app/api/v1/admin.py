@@ -4,19 +4,24 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_request_context, get_user_roles, require_roles
 from app.core.database import get_db
 from app.models.audit import AuditEvent
 from app.models.cause import Cause, CauseStatus, UtilizationReport, UtilizationReportStatus
+from app.models.donation import DonationAllocation, DonationIntent, DonationIntentStatus
 from app.models.ledger import LedgerEntry, LedgerEntryType
+from app.models.payment import PaymentAttempt, VerifiedPayment
 from app.models.referral import ReferralCode, ReferralRedemption
 from app.models.user import KYCStatus, User
 from app.schemas.admin import (
     AdminCauseFundsUpdateRequest,
     AdminCauseFundsUpdateResponse,
+    AdminDonationAllocationRead,
+    AdminDonationListRead,
+    AdminDonationRead,
     AdminOverviewRead,
     AdminReferralListRead,
     AdminReferralRead,
@@ -144,17 +149,29 @@ def get_admin_statistics(
 @router.get(
     "/users",
     response_model=AdminUserListRead,
-    summary="List users and their roles (Admin only)",
+    summary="List donors and user accounts with their roles (Admin only)",
 )
 def list_admin_users(
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None),
     _: User = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AdminUserListRead:
-    """Return user accounts with their assigned roles."""
+    """Return user accounts with their assigned roles and optional search filter."""
+    stmt = select(User)
+    count_stmt = select(func.count(User.id))
+    term = search.strip().lower() if search else ""
+    if term:
+        pattern = f"%{term}%"
+        filter_expr = or_(
+            func.lower(User.full_name).like(pattern),
+            func.lower(User.email).like(pattern),
+        )
+        stmt = stmt.where(filter_expr)
+        count_stmt = count_stmt.where(filter_expr)
     users = list(
-        db.scalars(select(User).order_by(User.created_at.desc()).offset(offset).limit(limit)).all()
+        db.scalars(stmt.order_by(User.created_at.desc()).offset(offset).limit(limit)).all()
     )
     return AdminUserListRead(
         items=[
@@ -169,7 +186,105 @@ def list_admin_users(
             )
             for user in users
         ],
-        total=db.scalar(select(func.count(User.id))) or 0,
+        total=db.scalar(count_stmt) or 0,
+    )
+
+
+@router.get(
+    "/donations",
+    response_model=AdminDonationListRead,
+    summary="List donations, contributions, and cause allocations (Admin only)",
+)
+def list_admin_donations(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    status_filter: DonationIntentStatus | None = Query(default=None),
+    search: str | None = Query(default=None),
+    _: User = Depends(require_roles("ADMIN", "SUPER_ADMIN", "FINANCE_ADMIN")),
+    db: Session = Depends(get_db),
+) -> AdminDonationListRead:
+    """Return donation intents enriched with donor details, allocations, and payment status."""
+    stmt = select(DonationIntent, User).join(User, User.id == DonationIntent.user_id)
+    count_stmt = select(func.count(DonationIntent.id)).join(User, User.id == DonationIntent.user_id)
+    if status_filter is not None:
+        stmt = stmt.where(DonationIntent.status == status_filter)
+        count_stmt = count_stmt.where(DonationIntent.status == status_filter)
+    term = search.strip().lower() if search else ""
+    if term:
+        pattern = f"%{term}%"
+        filter_expr = or_(
+            func.lower(User.full_name).like(pattern),
+            func.lower(User.email).like(pattern),
+            func.lower(DonationIntent.idempotency_key).like(pattern),
+        )
+        stmt = stmt.where(filter_expr)
+        count_stmt = count_stmt.where(filter_expr)
+
+    rows = db.execute(
+        stmt.order_by(DonationIntent.created_at.desc()).offset(offset).limit(limit)
+    ).all()
+    intent_ids = [intent.id for intent, _ in rows]
+
+    allocations_by_intent: dict[uuid.UUID, list[AdminDonationAllocationRead]] = {}
+    attempts_by_intent: dict[uuid.UUID, PaymentAttempt] = {}
+    verified_by_attempt: dict[uuid.UUID, uuid.UUID] = {}
+    if intent_ids:
+        alloc_rows = db.execute(
+            select(DonationAllocation, Cause.title)
+            .join(Cause, Cause.id == DonationAllocation.cause_id)
+            .where(DonationAllocation.donation_intent_id.in_(intent_ids))
+        ).all()
+        for alloc, cause_title in alloc_rows:
+            allocations_by_intent.setdefault(alloc.donation_intent_id, []).append(
+                AdminDonationAllocationRead(
+                    cause_id=alloc.cause_id,
+                    cause_title=cause_title,
+                    amount_paise=alloc.amount_paise,
+                )
+            )
+
+        attempt_rows = list(
+            db.scalars(
+                select(PaymentAttempt)
+                .where(PaymentAttempt.donation_intent_id.in_(intent_ids))
+                .order_by(PaymentAttempt.created_at.desc())
+            ).all()
+        )
+        for attempt in attempt_rows:
+            attempts_by_intent.setdefault(attempt.donation_intent_id, attempt)
+
+        attempt_ids = [attempt.id for attempt in attempts_by_intent.values()]
+        if attempt_ids:
+            for verified in db.scalars(
+                select(VerifiedPayment).where(VerifiedPayment.payment_attempt_id.in_(attempt_ids))
+            ).all():
+                verified_by_attempt[verified.payment_attempt_id] = verified.id
+
+    items: list[AdminDonationRead] = []
+    for intent, donor in rows:
+        attempt = attempts_by_intent.get(intent.id)
+        items.append(
+            AdminDonationRead(
+                id=intent.id,
+                donor_user_id=donor.id,
+                donor_full_name=donor.full_name,
+                donor_email=donor.email,
+                idempotency_key=intent.idempotency_key,
+                amount_paise=intent.amount_paise,
+                currency=intent.currency,
+                status=intent.status,
+                payment_attempt_id=attempt.id if attempt else None,
+                payment_provider=attempt.provider if attempt else None,
+                payment_status=attempt.status if attempt else None,
+                verified_payment_id=(verified_by_attempt.get(attempt.id) if attempt else None),
+                allocations=allocations_by_intent.get(intent.id, []),
+                created_at=intent.created_at,
+            )
+        )
+
+    return AdminDonationListRead(
+        items=items,
+        total=db.scalar(count_stmt) or 0,
     )
 
 
@@ -181,18 +296,32 @@ def list_admin_users(
 def list_admin_referrals(
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None),
     _: User = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AdminReferralListRead:
     """Return referral codes, owners, and redemption totals."""
-    rows = db.execute(
+    stmt = (
         select(ReferralCode, User.email, func.count(ReferralRedemption.id))
         .join(User, User.id == ReferralCode.user_id)
         .outerjoin(
             ReferralRedemption,
             ReferralRedemption.referral_code_id == ReferralCode.id,
         )
-        .group_by(ReferralCode.id, User.email)
+    )
+    count_stmt = select(func.count(ReferralCode.id)).join(User, User.id == ReferralCode.user_id)
+    term = search.strip().lower() if search else ""
+    if term:
+        pattern = f"%{term}%"
+        filter_expr = or_(
+            func.lower(ReferralCode.code).like(pattern),
+            func.lower(User.email).like(pattern),
+        )
+        stmt = stmt.where(filter_expr)
+        count_stmt = count_stmt.where(filter_expr)
+
+    rows = db.execute(
+        stmt.group_by(ReferralCode.id, User.email)
         .order_by(ReferralCode.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -210,7 +339,7 @@ def list_admin_referrals(
             )
             for code, owner_email, redemption_count in rows
         ],
-        total=db.scalar(select(func.count(ReferralCode.id))) or 0,
+        total=db.scalar(count_stmt) or 0,
     )
 
 

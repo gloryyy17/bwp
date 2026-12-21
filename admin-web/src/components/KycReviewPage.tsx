@@ -8,7 +8,9 @@ interface KycReviewPageProps {
 
 export function KycReviewPage({ session }: KycReviewPageProps) {
   const [statusFilter, setStatusFilter] = useState<KycStatus>("SUBMITTED");
+  const [search, setSearch] = useState("");
   const [queue, setQueue] = useState<KycQueueItem[]>([]);
+  const [loadingQueue, setLoadingQueue] = useState(false);
   const [selected, setSelected] = useState<KycReviewDetail | null>(null);
   const [remarks, setRemarks] = useState("");
   const [documentUrl, setDocumentUrl] = useState<string | null>(null);
@@ -18,14 +20,27 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
   const [busy, setBusy] = useState(false);
 
   const loadQueue = useCallback(async () => {
+    setLoadingQueue(true);
     setError(null);
     try {
       const response = await apiClient.listKycQueue(session.accessToken, statusFilter);
       setQueue(response.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load KYC queue");
+    } finally {
+      setLoadingQueue(false);
     }
   }, [session.accessToken, statusFilter]);
+
+  const filteredQueue = queue.filter((item) => {
+    const term = search.trim().toLowerCase();
+    if (!term) return true;
+    return (
+      item.user_full_name.toLowerCase().includes(term) ||
+      item.user_email.toLowerCase().includes(term) ||
+      item.document_type.toLowerCase().includes(term)
+    );
+  });
 
   useEffect(() => {
     void loadQueue();
@@ -112,67 +127,82 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
 
       <div className="card">
         <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-          <h3 style={{ margin: 0 }}>Submissions ({queue.length})</h3>
-          <select
-            aria-label="KYC Status Filter"
-            style={{ width: 220, margin: 0 }}
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as KycStatus)}
-          >
-            <option value="SUBMITTED">SUBMITTED (Pending Review)</option>
-            <option value="CORRECTION_REQUIRED">CORRECTION_REQUIRED</option>
-            <option value="APPROVED">APPROVED</option>
-            <option value="REJECTED">REJECTED</option>
-          </select>
+          <h3 style={{ margin: 0 }}>Submissions ({filteredQueue.length})</h3>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <input
+              aria-label="Search KYC Queue"
+              style={{ width: 220, margin: 0 }}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search donor or email..."
+            />
+            <select
+              aria-label="KYC Status Filter"
+              style={{ width: 220, margin: 0 }}
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as KycStatus)}
+            >
+              <option value="SUBMITTED">SUBMITTED (Pending Review)</option>
+              <option value="CORRECTION_REQUIRED">CORRECTION_REQUIRED</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+          </div>
         </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Donor Name</th>
-              <th>Email</th>
-              <th>Document</th>
-              <th>Status</th>
-              <th>Submitted</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {queue.length === 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <td colSpan={6}>No submissions matching {statusFilter}.</td>
+                <th>Donor Name</th>
+                <th>Email</th>
+                <th>Document</th>
+                <th>Status</th>
+                <th>Submitted</th>
+                <th>Action</th>
               </tr>
-            ) : (
-              queue.map((item) => (
-                <tr key={item.submission_id}>
-                  <td>{item.user_full_name}</td>
-                  <td>{item.user_email}</td>
-                  <td>{item.document_type}</td>
-                  <td>
-                    <span className="badge">{item.status}</span>
-                  </td>
-                  <td>{new Date(item.submitted_at).toLocaleString()}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => void openSubmission(item.submission_id)}
-                    >
-                      Review
-                    </button>
-                  </td>
+            </thead>
+            <tbody>
+              {loadingQueue ? (
+                <tr>
+                  <td colSpan={6}>Loading KYC submissions...</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : filteredQueue.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>No submissions matching {statusFilter}.</td>
+                </tr>
+              ) : (
+                filteredQueue.map((item) => (
+                  <tr key={item.submission_id}>
+                    <td>{item.user_full_name}</td>
+                    <td>{item.user_email}</td>
+                    <td>{item.document_type}</td>
+                    <td>
+                      <span className="badge">{item.status}</span>
+                    </td>
+                    <td>{new Date(item.submitted_at).toLocaleString()}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => void openSubmission(item.submission_id)}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {selected && (
         <div className="card">
           <h3>Reviewing: {selected.user_full_name}</h3>
           <p>
-            Applicant: <strong>{selected.user_email}</strong>
+            Donor: <strong>{selected.user_email}</strong>
           </p>
           <p>
             Document Type: <strong>{selected.document_type}</strong> | Current Status:{" "}

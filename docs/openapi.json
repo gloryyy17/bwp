@@ -10,6 +10,248 @@
         "title": "AccountStatus",
         "type": "string"
       },
+      "AdminCauseFundsUpdateRequest": {
+        "description": "Audited admin changes to a cause goal and funding totals.",
+        "properties": {
+          "goal_paise": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Paise"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_collected_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Collected Paise"
+          },
+          "target_utilized_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Utilized Paise"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AdminCauseFundsUpdateRequest",
+        "type": "object"
+      },
+      "AdminCauseFundsUpdateResponse": {
+        "description": "Updated goal and computed cause funding totals.",
+        "properties": {
+          "available_balance_paise": {
+            "title": "Available Balance Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "goal_paise": {
+            "title": "Goal Paise",
+            "type": "integer"
+          },
+          "total_collected_paise": {
+            "title": "Total Collected Paise",
+            "type": "integer"
+          },
+          "total_utilized_paise": {
+            "title": "Total Utilized Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cause_id",
+          "goal_paise",
+          "total_collected_paise",
+          "total_utilized_paise",
+          "available_balance_paise"
+        ],
+        "title": "AdminCauseFundsUpdateResponse",
+        "type": "object"
+      },
+      "AdminDonationAllocationRead": {
+        "description": "Per-cause allocation line within an admin donation view.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "cause_title": {
+            "title": "Cause Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause_id",
+          "cause_title",
+          "amount_paise"
+        ],
+        "title": "AdminDonationAllocationRead",
+        "type": "object"
+      },
+      "AdminDonationListRead": {
+        "description": "Paginated administrative donations and contributions list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDonationRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AdminDonationListRead",
+        "type": "object"
+      },
+      "AdminDonationRead": {
+        "description": "Aggregated donation and contribution record for administrative review.",
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDonationAllocationRead"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "donor_email": {
+            "title": "Donor Email",
+            "type": "string"
+          },
+          "donor_full_name": {
+            "title": "Donor Full Name",
+            "type": "string"
+          },
+          "donor_user_id": {
+            "format": "uuid",
+            "title": "Donor User Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "payment_attempt_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Attempt Id"
+          },
+          "payment_provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentProvider"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentAttemptStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DonationIntentStatus"
+          },
+          "verified_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Payment Id"
+          }
+        },
+        "required": [
+          "id",
+          "donor_user_id",
+          "donor_full_name",
+          "donor_email",
+          "idempotency_key",
+          "amount_paise",
+          "currency",
+          "status",
+          "allocations",
+          "created_at"
+        ],
+        "title": "AdminDonationRead",
+        "type": "object"
+      },
       "AdminOverviewRead": {
         "description": "Aggregated counts and verified donation total for the admin dashboard.",
         "properties": {
@@ -350,6 +592,20 @@
         "title": "AuditEventRead",
         "type": "object"
       },
+      "Body_upload_cause_image_api_v1_media_upload_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_cause_image_api_v1_media_upload_post",
+        "type": "object"
+      },
       "CauseCreateRequest": {
         "description": "Payload to create a welfare cause.",
         "properties": {
@@ -364,6 +620,24 @@
             "minLength": 10,
             "title": "Description",
             "type": "string"
+          },
+          "goal_paise": {
+            "default": 50000000,
+            "exclusiveMinimum": 0.0,
+            "title": "Goal Paise",
+            "type": "integer"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           },
           "min_allocation_paise": {
             "default": 100,
@@ -418,8 +692,25 @@
       "CauseRead": {
         "description": "Serialized welfare cause.",
         "properties": {
+          "approved_impact_examples": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactExampleRead"
+            },
+            "title": "Approved Impact Examples",
+            "type": "array"
+          },
+          "available_balance_paise": {
+            "default": 0,
+            "title": "Available Balance Paise",
+            "type": "integer"
+          },
           "category": {
             "title": "Category",
+            "type": "string"
+          },
+          "category_label": {
+            "default": "",
+            "title": "Category Label",
             "type": "string"
           },
           "created_at": {
@@ -431,10 +722,30 @@
             "title": "Description",
             "type": "string"
           },
+          "goal_paise": {
+            "default": 50000000,
+            "title": "Goal Paise",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/ContentLocale",
+            "default": "en"
           },
           "min_allocation_paise": {
             "title": "Min Allocation Paise",
@@ -452,10 +763,34 @@
             "title": "Title",
             "type": "string"
           },
+          "total_collected_paise": {
+            "default": 0,
+            "title": "Total Collected Paise",
+            "type": "integer"
+          },
+          "total_utilized_paise": {
+            "default": 0,
+            "title": "Total Utilized Paise",
+            "type": "integer"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/CauseTranslationRead"
+            },
+            "title": "Translations",
+            "type": "array"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "verified_utilization_reports": {
+            "items": {
+              "$ref": "#/components/schemas/UtilizationReportRead"
+            },
+            "title": "Verified Utilization Reports",
+            "type": "array"
           }
         },
         "required": [
@@ -542,6 +877,110 @@
         "title": "CauseStatusHistoryRead",
         "type": "object"
       },
+      "CauseTranslationItem": {
+        "description": "Localized display copy for a cause.",
+        "properties": {
+          "category_label": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Category Label",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 4000,
+            "minLength": 5,
+            "title": "Description",
+            "type": "string"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/ContentLocale"
+          },
+          "title": {
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "title",
+          "description",
+          "category_label"
+        ],
+        "title": "CauseTranslationItem",
+        "type": "object"
+      },
+      "CauseTranslationRead": {
+        "description": "Serialized cause translation.",
+        "properties": {
+          "category_label": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Category Label",
+            "type": "string"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 4000,
+            "minLength": 5,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/ContentLocale"
+          },
+          "title": {
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "title",
+          "description",
+          "category_label",
+          "id",
+          "cause_id",
+          "updated_at"
+        ],
+        "title": "CauseTranslationRead",
+        "type": "object"
+      },
+      "CauseTranslationsUpdateRequest": {
+        "description": "Translations submitted together for a cause.",
+        "properties": {
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/CauseTranslationItem"
+            },
+            "minItems": 1,
+            "title": "Translations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "translations"
+        ],
+        "title": "CauseTranslationsUpdateRequest",
+        "type": "object"
+      },
       "CauseUpdateRequest": {
         "description": "Partial update payload for a welfare cause.",
         "properties": {
@@ -570,6 +1009,30 @@
               }
             ],
             "title": "Description"
+          },
+          "goal_paise": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Paise"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           },
           "min_allocation_paise": {
             "anyOf": [
@@ -621,6 +1084,16 @@
         },
         "title": "CauseUpdateRequest",
         "type": "object"
+      },
+      "ContentLocale": {
+        "description": "Supported languages for cause content.",
+        "enum": [
+          "en",
+          "mr",
+          "hi"
+        ],
+        "title": "ContentLocale",
+        "type": "string"
       },
       "DonationAllocationInput": {
         "description": "Requested per-cause allocation in integer paise.",
@@ -792,6 +1265,143 @@
         },
         "title": "HTTPValidationError",
         "type": "object"
+      },
+      "ImpactExampleCreateRequest": {
+        "description": "Create a donation-impact example for a cause.",
+        "properties": {
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 2000,
+            "minLength": 5,
+            "title": "Description",
+            "type": "string"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/ContentLocale",
+            "default": "en"
+          },
+          "title": {
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "amount_paise"
+        ],
+        "title": "ImpactExampleCreateRequest",
+        "type": "object"
+      },
+      "ImpactExampleRead": {
+        "description": "Serialized cause impact example.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/ContentLocale"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By User Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImpactExampleStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cause_id",
+          "locale",
+          "title",
+          "description",
+          "amount_paise",
+          "status",
+          "reviewed_by_user_id",
+          "reviewed_at",
+          "created_at"
+        ],
+        "title": "ImpactExampleRead",
+        "type": "object"
+      },
+      "ImpactExampleReviewRequest": {
+        "description": "Approve or reject an impact example.",
+        "properties": {
+          "status": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ImpactExampleReviewRequest",
+        "type": "object"
+      },
+      "ImpactExampleStatus": {
+        "description": "Moderation states for cause impact examples.",
+        "enum": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED"
+        ],
+        "title": "ImpactExampleStatus",
+        "type": "string"
       },
       "KYCDocumentType": {
         "description": "Supported KYC document classifications.",
@@ -1322,6 +1932,20 @@
         ],
         "title": "MandateStatus",
         "type": "string"
+      },
+      "MediaUploadResponse": {
+        "description": "Relative URL for an uploaded cause image.",
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "MediaUploadResponse",
+        "type": "object"
       },
       "MessageResponse": {
         "description": "Generic confirmation message response.",
@@ -2114,6 +2738,26 @@
         "title": "RecurringMandateStatusUpdateRequest",
         "type": "object"
       },
+      "ReferralCodeCreateRequest": {
+        "description": "Optional payload allowing admins to specify a custom referral code.",
+        "properties": {
+          "custom_code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Code"
+          }
+        },
+        "title": "ReferralCodeCreateRequest",
+        "type": "object"
+      },
       "ReferralCodeRead": {
         "description": "Serialized referral code owned by a user.",
         "properties": {
@@ -2372,6 +3016,19 @@
               }
             ],
             "title": "Phone"
+          },
+          "referral_code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referral Code"
           }
         },
         "required": [
@@ -2433,6 +3090,107 @@
         "title": "TokenPairResponse",
         "type": "object"
       },
+      "TransparencyBreakdownRead": {
+        "description": "Per-cause financial summary for public transparency reporting.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "cause_id": {
+            "format": "uuid",
+            "title": "Cause Id",
+            "type": "string"
+          },
+          "collected_paise": {
+            "title": "Collected Paise",
+            "type": "integer"
+          },
+          "goal_paise": {
+            "title": "Goal Paise",
+            "type": "integer"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "min_allocation_paise": {
+            "title": "Min Allocation Paise",
+            "type": "integer"
+          },
+          "remaining_paise": {
+            "title": "Remaining Paise",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "utilized_paise": {
+            "title": "Utilized Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cause_id",
+          "title",
+          "category",
+          "goal_paise",
+          "min_allocation_paise",
+          "collected_paise",
+          "utilized_paise",
+          "remaining_paise"
+        ],
+        "title": "TransparencyBreakdownRead",
+        "type": "object"
+      },
+      "TransparencySummaryRead": {
+        "description": "Aggregated collected, utilized, and remaining funds across active causes.",
+        "properties": {
+          "cause_breakdowns": {
+            "items": {
+              "$ref": "#/components/schemas/TransparencyBreakdownRead"
+            },
+            "title": "Cause Breakdowns",
+            "type": "array"
+          },
+          "recent_verified_reports": {
+            "items": {
+              "$ref": "#/components/schemas/UtilizationReportRead"
+            },
+            "title": "Recent Verified Reports",
+            "type": "array"
+          },
+          "total_collected_paise": {
+            "title": "Total Collected Paise",
+            "type": "integer"
+          },
+          "total_remaining_paise": {
+            "title": "Total Remaining Paise",
+            "type": "integer"
+          },
+          "total_utilized_paise": {
+            "title": "Total Utilized Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_collected_paise",
+          "total_utilized_paise",
+          "total_remaining_paise",
+          "cause_breakdowns",
+          "recent_verified_reports"
+        ],
+        "title": "TransparencySummaryRead",
+        "type": "object"
+      },
       "UpdateAccountStatusRequest": {
         "description": "Admin payload to activate or suspend a user account.",
         "properties": {
@@ -2451,6 +3209,39 @@
           "reason"
         ],
         "title": "UpdateAccountStatusRequest",
+        "type": "object"
+      },
+      "UpdateProfileRequest": {
+        "description": "Authenticated user fields that may be changed from the profile API.",
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "title": "UpdateProfileRequest",
         "type": "object"
       },
       "UserRead": {
@@ -2863,6 +3654,159 @@
         ]
       }
     },
+    "/api/v1/admin/causes/{cause_id}/funds": {
+      "post": {
+        "description": "Apply financial adjustments through the append-only ledger and utilization reports.",
+        "operationId": "update_admin_cause_funds_api_v1_admin_causes__cause_id__funds_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cause_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cause Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCauseFundsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCauseFundsUpdateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply audited updates to a cause funding goal and totals",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
+    "/api/v1/admin/donations": {
+      "get": {
+        "description": "Return donation intents enriched with donor details, allocations, and payment status.",
+        "operationId": "list_admin_donations_api_v1_admin_donations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status_filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DonationIntentStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Filter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDonationListRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List donations, contributions, and cause allocations (Admin only)",
+        "tags": [
+          "Admin & Audit"
+        ]
+      }
+    },
     "/api/v1/admin/overview": {
       "get": {
         "description": "Return user, KYC, cause, verified-ledger, and audit totals.",
@@ -2916,6 +3860,22 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
             }
           }
         ],
@@ -3005,7 +3965,7 @@
     },
     "/api/v1/admin/users": {
       "get": {
-        "description": "Return user accounts with their assigned roles.",
+        "description": "Return user accounts with their assigned roles and optional search filter.",
         "operationId": "list_admin_users_api_v1_admin_users_get",
         "parameters": [
           {
@@ -3029,6 +3989,22 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
             }
           }
         ],
@@ -3059,7 +4035,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List users and their roles (Admin only)",
+        "summary": "List donors and user accounts with their roles (Admin only)",
         "tags": [
           "Admin & Audit"
         ]
@@ -3176,6 +4152,51 @@
           }
         ],
         "summary": "Get authenticated user profile and roles",
+        "tags": [
+          "Auth & RBAC"
+        ]
+      },
+      "patch": {
+        "description": "Update the caller's permitted profile fields and audit the change.",
+        "operationId": "update_me_api_v1_auth_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update authenticated user profile",
         "tags": [
           "Auth & RBAC"
         ]
@@ -3479,7 +4500,7 @@
     },
     "/api/v1/causes": {
       "get": {
-        "description": "List causes optionally filtered by status or category.",
+        "description": "List causes with optional filters and localized content.",
         "operationId": "get_causes_api_v1_causes_get",
         "parameters": [
           {
@@ -3536,6 +4557,25 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ContentLocale",
+              "default": "en"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_all",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include All",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3564,6 +4604,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List welfare causes",
         "tags": [
           "Causes & Utilization"
@@ -3610,6 +4655,65 @@
           }
         ],
         "summary": "Create a new welfare cause (Organization / Admin)",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/causes/impact-examples/{example_id}/review": {
+      "post": {
+        "description": "Record a moderation decision for an impact example.",
+        "operationId": "review_cause_impact_example_api_v1_causes_impact_examples__example_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "example_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Example Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactExampleReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactExampleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve or reject an impact example",
         "tags": [
           "Causes & Utilization"
         ]
@@ -3687,6 +4791,15 @@
               "format": "uuid",
               "title": "Cause Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ContentLocale",
+              "default": "en"
             }
           }
         ],
@@ -3770,6 +4883,128 @@
           }
         ],
         "summary": "Update cause metadata or transition cause status",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/causes/{cause_id}/impact-examples": {
+      "post": {
+        "description": "Create a pending impact example for admin review.",
+        "operationId": "add_impact_example_api_v1_causes__cause_id__impact_examples_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cause_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cause Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactExampleCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactExampleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add a cause impact example",
+        "tags": [
+          "Causes & Utilization"
+        ]
+      }
+    },
+    "/api/v1/causes/{cause_id}/translations": {
+      "put": {
+        "description": "Upsert localized title, description, and category labels.",
+        "operationId": "save_cause_translations_api_v1_causes__cause_id__translations_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cause_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cause Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CauseTranslationsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CauseTranslationRead"
+                  },
+                  "title": "Response Save Cause Translations Api V1 Causes  Cause Id  Translations Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create or update localized cause content",
         "tags": [
           "Causes & Utilization"
         ]
@@ -4151,9 +5386,17 @@
           {
             "in": "query",
             "name": "document_type",
-            "required": true,
+            "required": false,
             "schema": {
-              "$ref": "#/components/schemas/KYCDocumentType"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KYCDocumentType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Type"
             }
           }
         ],
@@ -4163,6 +5406,23 @@
               "schema": {
                 "format": "binary",
                 "type": "string"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "document_type": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
               }
             }
           },
@@ -4348,6 +5608,89 @@
         "summary": "Approve, reject, or request correction on a KYC submission",
         "tags": [
           "KYC"
+        ]
+      }
+    },
+    "/api/v1/media/upload": {
+      "post": {
+        "description": "Upload a PNG, JPEG, or WEBP cause image, limited to 5 MB.",
+        "operationId": "upload_cause_image_api_v1_media_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_cause_image_api_v1_media_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUploadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upload Cause Image",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/v1/media/{filename}": {
+      "get": {
+        "description": "Serve a previously uploaded public cause image.",
+        "operationId": "get_cause_image_api_v1_media__filename__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "title": "Filename",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Cause Image",
+        "tags": [
+          "Media"
         ]
       }
     },
@@ -5249,6 +6592,23 @@
       "post": {
         "description": "Create a unique referral code owned by the caller.",
         "operationId": "generate_referral_code_api_v1_referrals_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReferralCodeCreateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -5259,6 +6619,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -5406,6 +6776,28 @@
         "summary": "Redeem a referral code",
         "tags": [
           "Referrals"
+        ]
+      }
+    },
+    "/api/v1/transparency/summary": {
+      "get": {
+        "description": "Return ledger-backed public fund transparency summary.",
+        "operationId": "read_transparency_summary_api_v1_transparency_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransparencySummaryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get aggregated collected, utilized, and remaining funds across active causes",
+        "tags": [
+          "Transparency"
         ]
       }
     },

@@ -2,13 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_request_context, get_user_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.referral import (
+    ReferralCodeCreateRequest,
     ReferralCodeRead,
     ReferralCodeStatusUpdate,
     ReferralRedeemRequest,
@@ -32,12 +33,21 @@ router = APIRouter(prefix="/referrals", tags=["Referrals"])
     summary="Generate a new referral code for the authenticated user",
 )
 def generate_referral_code(
+    payload: ReferralCodeCreateRequest | None = Body(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     context: RequestContext = Depends(get_request_context),
 ) -> ReferralCodeRead:
     """Create a unique referral code owned by the caller."""
-    code = create_referral_code(db, owner=current_user, context=context)
+    roles = set(get_user_roles(db, current_user.id))
+    is_admin = bool(roles & {"ADMIN", "SUPER_ADMIN"})
+    code = create_referral_code(
+        db,
+        owner=current_user,
+        context=context,
+        custom_code=payload.custom_code if payload else None,
+        is_admin=is_admin,
+    )
     return ReferralCodeRead(
         id=code.id,
         user_id=code.user_id,

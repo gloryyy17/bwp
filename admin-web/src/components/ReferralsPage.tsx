@@ -6,22 +6,37 @@ interface ReferralsPageProps {
   session: AuthSession;
 }
 
+const PAGE_SIZE = 50;
+
 export function ReferralsPage({ session }: ReferralsPageProps) {
   const [referrals, setReferrals] = useState<AdminReferralItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
   const [customCode, setCustomCode] = useState("");
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadReferrals = useCallback(async () => {
+    setLoading(true);
     setError(null);
     try {
-      const res = await apiClient.listAdminReferrals(session.accessToken);
+      const res = await apiClient.listAdminReferrals(
+        session.accessToken,
+        search,
+        PAGE_SIZE,
+        page * PAGE_SIZE
+      );
       setReferrals(res.items);
+      setTotal(res.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load referrals");
+    } finally {
+      setLoading(false);
     }
-  }, [session.accessToken]);
+  }, [session.accessToken, search, page]);
 
   useEffect(() => {
     void loadReferrals();
@@ -86,7 +101,9 @@ export function ReferralsPage({ session }: ReferralsPageProps) {
         <h3>Generate Official Admin Referral Code</h3>
         <form onSubmit={handleGenerateCode} className="row" style={{ alignItems: "flex-end" }}>
           <div className="col">
-            <label htmlFor="custom-ref-code">Optional Custom Code (leave blank to auto-generate)</label>
+            <label htmlFor="custom-ref-code">
+              Optional Custom Code (leave blank to auto-generate)
+            </label>
             <input
               id="custom-ref-code"
               value={customCode}
@@ -105,50 +122,90 @@ export function ReferralsPage({ session }: ReferralsPageProps) {
 
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          Members register in the Android APK using active Admin-issued referral codes.
+          Donors register in the Android APK using active Admin-issued referral codes.
         </p>
-        <table>
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Issued By</th>
-              <th>Status</th>
-              <th>Redemptions</th>
-              <th>Created</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {referrals.length === 0 ? (
+        <label htmlFor="referral-search">Search Code or Issuer Email</label>
+        <input
+          id="referral-search"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+          placeholder="Search referral code or email..."
+        />
+        <div className="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <td colSpan={6}>No referral codes generated yet.</td>
+                <th>Code</th>
+                <th>Issued By</th>
+                <th>Status</th>
+                <th>Redemptions</th>
+                <th>Created</th>
+                <th>Action</th>
               </tr>
-            ) : (
-              referrals.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <code>{r.code}</code>
-                  </td>
-                  <td>{r.owner_email}</td>
-                  <td>
-                    <span className="badge">{r.is_active ? "ACTIVE" : "PAUSED"}</span>
-                  </td>
-                  <td>{r.redemption_count}</td>
-                  <td>{new Date(r.created_at).toLocaleDateString()}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className={`btn ${r.is_active ? "danger" : "success"}`}
-                      onClick={() => void handleToggle(r)}
-                    >
-                      {r.is_active ? "Pause" : "Activate"}
-                    </button>
-                  </td>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={6}>Loading referral codes...</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : referrals.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>No referral codes found.</td>
+                </tr>
+              ) : (
+                referrals.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <code>{r.code}</code>
+                    </td>
+                    <td>{r.owner_email}</td>
+                    <td>
+                      <span className="badge">{r.is_active ? "ACTIVE" : "PAUSED"}</span>
+                    </td>
+                    <td>{r.redemption_count}</td>
+                    <td>{new Date(r.created_at).toLocaleDateString()}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`btn ${r.is_active ? "danger" : "success"}`}
+                        onClick={() => void handleToggle(r)}
+                      >
+                        {r.is_active ? "Pause" : "Activate"}
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="pagination-bar">
+          <span style={{ fontSize: 13, color: "#456073" }}>
+            Showing {referrals.length} of {total} referral codes
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={page === 0 || loading}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={(page + 1) * PAGE_SIZE >= total || loading}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

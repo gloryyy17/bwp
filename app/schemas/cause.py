@@ -203,6 +203,30 @@ class UtilizationReportRead(BaseModel):
     status: UtilizationReportStatus
 
 
+class TransparencyBreakdownRead(BaseModel):
+    """Per-cause financial summary for public transparency reporting."""
+
+    cause_id: uuid.UUID
+    title: str
+    category: str
+    image_url: str | None = None
+    goal_paise: int
+    min_allocation_paise: int
+    collected_paise: int
+    utilized_paise: int
+    remaining_paise: int
+
+
+class TransparencySummaryRead(BaseModel):
+    """Aggregated collected, utilized, and remaining funds across active causes."""
+
+    total_collected_paise: int
+    total_utilized_paise: int
+    total_remaining_paise: int
+    cause_breakdowns: list[TransparencyBreakdownRead]
+    recent_verified_reports: list[UtilizationReportRead]
+
+
 class CauseDetailResponse(BaseModel):
     """Detailed cause payload including status history and utilization reports."""
 

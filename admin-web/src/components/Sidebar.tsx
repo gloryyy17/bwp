@@ -23,8 +23,13 @@ export const NAV_ITEMS: NavItem[] = [
     allowedRoles: ["SUPER_ADMIN", "ADMIN", "CONTENT_ADMIN"],
   },
   {
+    id: "donations",
+    label: "Donations & Contributions",
+    allowedRoles: ["SUPER_ADMIN", "ADMIN", "FINANCE_ADMIN"],
+  },
+  {
     id: "users",
-    label: "Users",
+    label: "Donors & Accounts",
     allowedRoles: ["SUPER_ADMIN", "ADMIN"],
   },
   {

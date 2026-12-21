@@ -25,6 +25,7 @@ export function LoginMfaPage({ onAuthenticated, onBackToHome }: LoginMfaPageProp
       }
       onAuthenticated({
         accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
         userId: user.id,
         email: user.email,
         fullName: user.full_name,
