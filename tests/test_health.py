@@ -16,6 +16,7 @@ os.environ["MOCK_MODE"] = "true"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
+from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.exc import OperationalError  # noqa: E402
 
 from app.core.config import Settings, get_settings  # noqa: E402
@@ -197,6 +198,25 @@ def test_database_url_uses_psycopg_v3(database_url: str, expected_url: str) -> N
     )
 
     assert settings.DATABASE_URL == expected_url
+
+
+def test_database_url_preserves_encoded_password_without_double_encoding() -> None:
+    """Rebuilding a URL decodes then safely re-encodes special password characters once."""
+    settings = Settings(
+        ENVIRONMENT="development",
+        DATABASE_URL=(
+            "postgresql+psycopg://postgres:p%40ss%3Aword@"
+            "db.example.supabase.co:5432/postgres?sslmode=require"
+        ),
+        SECRET_KEY="a" * 32,
+        PAYMENT_WEBHOOK_SECRET=None,
+        ALLOWED_ORIGINS="http://localhost:3000",
+    )
+
+    parsed = make_url(settings.DATABASE_URL)
+    assert parsed.password == "p@ss:word"
+    assert parsed.host == "db.example.supabase.co"
+    assert parsed.query["sslmode"] == "require"
 
 
 def test_payment_webhook_is_disabled_without_secret() -> None:

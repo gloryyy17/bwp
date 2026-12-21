@@ -87,6 +87,52 @@ def register_user(
     return user, [RoleName.DONOR.value]
 
 
+def update_user_profile(
+    db: Session,
+    *,
+    current_user: User,
+    full_name: str | None,
+    phone: str | None,
+    context: RequestContext,
+) -> tuple[User, list[str]]:
+    """Update permitted profile fields and audit the exact changed values."""
+    old_values = {
+        "full_name": current_user.full_name,
+        "phone": current_user.phone,
+    }
+    new_full_name = current_user.full_name if full_name is None else full_name
+    new_phone = current_user.phone if phone is None else phone
+
+    if new_phone is not None:
+        existing_phone = db.scalar(
+            select(User.id).where(User.phone == new_phone, User.id != current_user.id)
+        )
+        if existing_phone is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this phone number already exists.",
+            )
+
+    current_user.full_name = new_full_name
+    current_user.phone = new_phone
+    record_audit_event(
+        db,
+        actor_user_id=current_user.id,
+        entity_type="user",
+        entity_id=current_user.id,
+        action="USER_PROFILE_UPDATED",
+        old_values=old_values,
+        new_values={
+            "full_name": current_user.full_name,
+            "phone": current_user.phone,
+        },
+        context=context,
+    )
+    db.commit()
+    db.refresh(current_user)
+    return current_user, get_user_roles(db, current_user.id)
+
+
 def _issue_token_pair(db: Session, *, user: User, settings: Settings) -> tuple[str, str]:
     roles = get_user_roles(db, user.id)
     access_token = create_access_token(user_id=user.id, roles=roles, settings=settings)

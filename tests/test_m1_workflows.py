@@ -1,5 +1,6 @@
 """End-to-end integration tests for M1+ Auth, Referrals, KYC, Causes, Payments, Ledger & Audit."""
 
+import base64
 import json
 import sys
 import uuid
@@ -21,11 +22,12 @@ from app.core.security import compute_webhook_signature, hash_password
 from app.main import app
 from app.models.access import OTPPurpose, Role, UserRole
 from app.models.audit import AuditEvent
-from app.models.kyc import KYCSubmission
+from app.models.kyc import KYCDocument, KYCSubmission
 from app.models.ledger import LedgerEntry
 from app.models.user import AccountStatus, KYCStatus, User
 from app.services.admin_bootstrap import create_initial_super_admin
 from app.services.kyc_storage import KYCObjectStorage
+from tests.test_kyc_storage import _MemorySupabaseTransport
 
 
 def _seed_user_with_roles(
@@ -112,6 +114,15 @@ def test_auth_register_login_refresh_rotation_otp_and_rbac(
     )
     assert me_resp.status_code == 200
     assert me_resp.json()["email"] == "ananda@example.com"
+
+    profile_resp = api_client.patch(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {tokens_1['access_token']}"},
+        json={"full_name": "Ananda Updated", "phone": "+919876543211"},
+    )
+    assert profile_resp.status_code == 200
+    assert profile_resp.json()["full_name"] == "Ananda Updated"
+    assert profile_resp.json()["phone"] == "+919876543211"
 
     # Refresh token rotation
     refresh_resp = api_client.post(
@@ -301,7 +312,7 @@ def test_referrals_and_kyc_review_workflow(
     assert corr.status_code == 200
     assert corr.json()["submission"]["status"] == "CORRECTION_REQUIRED"
 
-    # Resubmit and approve
+    # Legacy references are not proof of a securely stored document.
     sub_2 = api_client.post(
         "/api/v1/kyc/submissions",
         json={"document_type": "PAN", "document_reference": "kyc-vault/donor/pan-v2.enc"},
@@ -315,19 +326,21 @@ def test_referrals_and_kyc_review_workflow(
         json={"action": "APPROVE", "remarks": "Verified"},
         headers=rev_headers,
     )
-    assert approve.status_code == 200
-    assert approve.json()["submission"]["status"] == "APPROVED"
+    assert approve.status_code == 409
+    assert approve.json()["error"]["message"] == (
+        "A securely stored KYC document is required for approval."
+    )
 
     kyc_status = api_client.get("/api/v1/kyc/status", headers=donor_headers)
     assert kyc_status.status_code == 200
-    assert kyc_status.json()["kyc_status"] == "APPROVED"
+    assert kyc_status.json()["kyc_status"] == "SUBMITTED"
 
 
-def test_kyc_review_locks_submission_row(
+def test_legacy_kyc_approval_is_rejected_after_locking_submission(
     api_client: TestClient,
     db_session: Session,
 ) -> None:
-    """Review query requests a PostgreSQL row lock before applying a decision."""
+    """Unverified legacy references cannot be approved, even after locking the row."""
     _seed_user_with_roles(
         db_session, email="lock-applicant@bwp.org", full_name="Applicant", roles=("DONOR",)
     )
@@ -368,7 +381,7 @@ def test_kyc_review_locks_submission_row(
     finally:
         event.remove(db_session, "do_orm_execute", capture_kyc_select)
 
-    assert response.status_code == 200
+    assert response.status_code == 409
     assert any("FOR UPDATE" in query for query in locked_queries)
 
 
@@ -446,12 +459,10 @@ def test_secure_kyc_upload_and_super_admin_document_download(
         assert unauthenticated.status_code == 401
 
         upload = api_client.post(
-            "/api/v1/kyc/submissions/upload?document_type=PAN",
-            content=document_bytes,
-            headers={
-                **applicant_headers,
-                "Content-Type": "application/pdf",
-            },
+            "/api/v1/kyc/submissions/upload",
+            data={"document_type": "PAN"},
+            files={"file": ("BWP_TEST_KYC.pdf", document_bytes, "application/pdf")},
+            headers=applicant_headers,
         )
         assert upload.status_code == 201
         submission_id = upload.json()["id"]
@@ -489,6 +500,116 @@ def test_secure_kyc_upload_and_super_admin_document_download(
         assert db_session.scalar(
             select(AuditEvent).where(AuditEvent.action == "KYC_DOCUMENT_ACCESSED")
         )
+
+        approved = api_client.post(
+            f"/api/v1/kyc/submissions/{submission_id}/review",
+            json={"action": "APPROVE", "remarks": "Synthetic document verified"},
+            headers=super_admin_headers,
+        )
+        assert approved.status_code == 200
+        assert approved.json()["submission"]["status"] == "APPROVED"
+        updated_status = api_client.get("/api/v1/kyc/status", headers=applicant_headers)
+        assert updated_status.status_code == 200
+        assert updated_status.json()["kyc_status"] == "APPROVED"
+
+        rejected_applicant = _seed_user_with_roles(
+            db_session,
+            email="secure-rejected-applicant@bwp.org",
+            full_name="Rejected Applicant",
+            roles=("DONOR",),
+        )
+        rejected_headers = _login_headers(api_client, rejected_applicant.email)
+        rejected_upload = api_client.post(
+            "/api/v1/kyc/submissions/upload",
+            data={"document_type": "PAN"},
+            files={"file": ("BWP_TEST_KYC.pdf", document_bytes, "application/pdf")},
+            headers=rejected_headers,
+        )
+        assert rejected_upload.status_code == 201
+        rejected_submission_id = rejected_upload.json()["id"]
+        rejected = api_client.post(
+            f"/api/v1/kyc/submissions/{rejected_submission_id}/review",
+            json={"action": "REJECT", "remarks": "Synthetic test rejection"},
+            headers=super_admin_headers,
+        )
+        assert rejected.status_code == 200
+        assert rejected.json()["submission"]["status"] == "REJECTED"
+        rejected_status = api_client.get("/api/v1/kyc/status", headers=rejected_headers)
+        assert rejected_status.status_code == 200
+        assert rejected_status.json()["kyc_status"] == "REJECTED"
+    finally:
+        app.dependency_overrides.pop(get_kyc_storage, None)
+        storage.close()
+
+
+def test_kyc_storage_failure_returns_503_and_rolls_back_retries(
+    api_client: TestClient,
+    db_session: Session,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Failed storage retries return a generic error and leave no partial KYC records."""
+    applicant = _seed_user_with_roles(
+        db_session,
+        email="storage-failure-applicant@bwp.org",
+        full_name="Storage Failure Applicant",
+        roles=("DONOR",),
+    )
+    applicant_headers = _login_headers(api_client, "storage-failure-applicant@bwp.org")
+
+    pdf_buffer = BytesIO()
+    pdf = canvas.Canvas(pdf_buffer)
+    pdf.drawString(72, 720, "Synthetic BWP KYC Storage Failure Test")
+    pdf.showPage()
+    pdf.save()
+    document_bytes = pdf_buffer.getvalue()
+
+    transport = _MemorySupabaseTransport()
+    transport.fail_upload = True
+    test_secret_key = "sb_secret_synthetic-storage-failure-key"
+    test_encryption_key = bytes(range(32))
+    storage = KYCObjectStorage(
+        supabase_url="https://synthetic-project.supabase.co",
+        secret_key=test_secret_key,
+        encryption_key=test_encryption_key,
+        transport=transport,
+    )
+    app.dependency_overrides[get_kyc_storage] = lambda: storage
+
+    def assert_no_partial_submission() -> None:
+        assert db_session.scalar(select(func.count()).select_from(KYCSubmission)) == 0
+        assert db_session.scalar(select(func.count()).select_from(KYCDocument)) == 0
+        db_session.refresh(applicant)
+        assert applicant.kyc_status == KYCStatus.PENDING
+
+    try:
+        with caplog.at_level("DEBUG"):
+            for _ in range(2):
+                response = api_client.post(
+                    "/api/v1/kyc/submissions/upload?document_type=PAN",
+                    content=document_bytes,
+                    headers={
+                        **applicant_headers,
+                        "Content-Type": "application/pdf",
+                    },
+                )
+
+                assert response.status_code == 503
+                assert response.json() == {
+                    "error": {
+                        "code": "HTTP_503",
+                        "message": "KYC document storage is unavailable.",
+                    }
+                }
+                assert test_secret_key not in response.text
+                assert document_bytes.decode("latin-1") not in response.text
+                assert_no_partial_submission()
+
+        assert len(transport.requests) == 2
+        assert transport.objects == {}
+        assert test_secret_key not in caplog.text
+        assert document_bytes.decode("latin-1") not in caplog.text
+        assert test_encryption_key.hex() not in caplog.text
+        assert base64.b64encode(test_encryption_key).decode("ascii") not in caplog.text
     finally:
         app.dependency_overrides.pop(get_kyc_storage, None)
         storage.close()

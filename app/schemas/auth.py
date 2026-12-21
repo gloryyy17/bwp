@@ -158,6 +158,31 @@ class UpdateAccountStatusRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+class UpdateProfileRequest(BaseModel):
+    """Authenticated user fields that may be changed from the profile API."""
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=255)
+    phone: str | None = Field(default=None, min_length=7, max_length=20)
+
+    @field_validator("full_name")
+    @classmethod
+    def strip_full_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if len(stripped) < 2:
+            raise ValueError("full_name must contain at least 2 characters")
+        return stripped
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+
 class MessageResponse(BaseModel):
     """Generic confirmation message response."""
 

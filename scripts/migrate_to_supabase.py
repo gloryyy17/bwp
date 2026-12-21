@@ -180,9 +180,8 @@ def _existing_target_state(
 
 def _verify_target_connection(engine: Engine) -> None:
     with engine.connect() as connection:
-        ssl_active = connection.scalar(
-            text("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
-        )
+        driver_connection = connection.connection.driver_connection
+        ssl_active = driver_connection.pgconn.ssl_in_use
     if ssl_active is not True:
         raise MigrationError("The Supabase database connection did not negotiate TLS.")
 

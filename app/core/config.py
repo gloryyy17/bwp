@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.core.database_url import build_database_url
+
 _INSECURE_SECRET_MARKERS = (
     "replace-with",
     "change_me",
@@ -99,9 +101,10 @@ class Settings(BaseSettings):
         """Use psycopg v3 for PostgreSQL URLs supplied without a SQLAlchemy driver."""
         if not isinstance(value, str):
             return value
-        for prefix in ("postgres://", "postgresql://"):
-            if value.startswith(prefix):
-                return f"postgresql+psycopg://{value[len(prefix) :]}"
+
+        if value.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+            return build_database_url(value).render_as_string(hide_password=False)
+
         return value
 
     @field_validator("ALLOWED_ORIGINS", mode="before")

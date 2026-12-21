@@ -24,6 +24,7 @@ from app.schemas.auth import (
     RegisterRequest,
     TokenPairResponse,
     UpdateAccountStatusRequest,
+    UpdateProfileRequest,
     UserRead,
 )
 from app.services.audit import RequestContext
@@ -35,6 +36,7 @@ from app.services.auth import (
     register_user,
     rotate_refresh_token,
     update_user_account_status,
+    update_user_profile,
     verify_otp_challenge,
 )
 
@@ -232,6 +234,24 @@ def get_me(
     """Return the currently authenticated user and assigned RBAC roles."""
     roles = get_user_roles(db, current_user.id)
     return _to_user_read(current_user, roles)
+
+
+@router.patch("/me", response_model=UserRead, summary="Update authenticated user profile")
+def update_me(
+    payload: UpdateProfileRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> UserRead:
+    """Update the caller's permitted profile fields and audit the change."""
+    updated, roles = update_user_profile(
+        db,
+        current_user=current_user,
+        full_name=payload.full_name,
+        phone=payload.phone,
+        context=context,
+    )
+    return _to_user_read(updated, roles)
 
 
 @router.post(

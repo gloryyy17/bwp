@@ -242,6 +242,15 @@ def review_kyc_submission(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only SUBMITTED KYC submissions can be reviewed.",
         )
+    if (
+        action == KYCReviewAction.APPROVE
+        and db.scalar(select(KYCDocument.id).where(KYCDocument.submission_id == submission.id))
+        is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A securely stored KYC document is required for approval.",
+        )
 
     applicant = db.get(User, submission.user_id)
     if applicant is None:

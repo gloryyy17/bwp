@@ -1,12 +1,15 @@
 """KYC submission and review API endpoints."""
 
 import uuid
+from collections.abc import AsyncIterator
 from functools import lru_cache
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.api.deps import get_current_user, get_request_context, get_user_roles, require_roles
 from app.core.config import Settings, get_settings
@@ -39,6 +42,11 @@ _DOCUMENT_EXTENSIONS = {
     "image/jpeg": "jpg",
     "image/png": "png",
 }
+_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+
+
+class _KYCUploadTooLarge(MultiPartException):
+    """Signal the bounded multipart stream while retaining parser cleanup behavior."""
 
 
 @lru_cache(maxsize=1)
@@ -81,20 +89,111 @@ def require_kyc_document_reviewer(
     return current_user
 
 
-async def _read_upload_body(request: Request, max_size: int) -> bytes:
-    content_length = request.headers.get("content-length")
-    if content_length:
+async def _read_upload_body(
+    request: Request,
+    max_size: int,
+) -> tuple[bytes, str, KYCDocumentType | None]:
+    content_length_header = request.headers.get("content-length")
+    content_length: int | None = None
+    if content_length_header is not None:
         try:
-            if int(content_length) > max_size:
-                raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail="KYC document exceeds the configured size limit.",
-                )
+            content_length = int(content_length_header)
+            if content_length < 0:
+                raise ValueError
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid Content-Length header.",
             ) from exc
+
+    request_content_type = request.headers.get("content-type", "")
+    media_type = request_content_type.split(";", maxsplit=1)[0].strip().lower()
+    if media_type == "multipart/form-data":
+        max_request_size = max_size + _MULTIPART_OVERHEAD_BYTES
+        if content_length is not None and content_length > max_request_size:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="KYC document exceeds the configured size limit.",
+            )
+
+        async def bounded_stream() -> AsyncIterator[bytes]:
+            total_size = 0
+            async for chunk in request.stream():
+                total_size += len(chunk)
+                if total_size > max_request_size:
+                    raise _KYCUploadTooLarge("KYC multipart request exceeds the size limit.")
+                yield chunk
+
+        parser = MultiPartParser(
+            request.headers,
+            bounded_stream(),
+            max_files=1,
+            max_fields=1,
+            max_part_size=16 * 1024,
+        )
+        # The bounded request stream keeps this spool in memory instead of plaintext disk.
+        parser.spool_max_size = max_request_size
+        try:
+            form = await parser.parse()
+        except _KYCUploadTooLarge as exc:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="KYC document exceeds the configured size limit.",
+            ) from exc
+        except MultiPartException as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid multipart KYC upload.",
+            ) from exc
+
+        try:
+            if set(form.keys()) - {"file", "document_type"}:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Multipart KYC upload contains unsupported fields.",
+                )
+            files = form.getlist("file")
+            if len(files) != 1 or not isinstance(files[0], StarletteUploadFile):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="A single KYC document file is required.",
+                )
+            file = files[0]
+            form_document_type_value = form.get("document_type")
+            if form_document_type_value is not None and not isinstance(
+                form_document_type_value, str
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Invalid KYC document type.",
+                )
+            try:
+                form_document_type = (
+                    KYCDocumentType(form_document_type_value)
+                    if form_document_type_value is not None
+                    else None
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Invalid KYC document type.",
+                ) from exc
+
+            data = await file.read(max_size + 1)
+            if len(data) > max_size:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="KYC document exceeds the configured size limit.",
+                )
+            return data, file.content_type or "application/octet-stream", form_document_type
+        finally:
+            await form.close()
+
+    if content_length is not None and content_length > max_size:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="KYC document exceeds the configured size limit.",
+        )
 
     chunks: list[bytes] = []
     total_size = 0
@@ -106,7 +205,7 @@ async def _read_upload_body(request: Request, max_size: int) -> bytes:
                 detail="KYC document exceeds the configured size limit.",
             )
         chunks.append(chunk)
-    return b"".join(chunks)
+    return b"".join(chunks), media_type, None
 
 
 def _admin_submission_read(db: Session, submission: KYCSubmission) -> KYCSubmissionRead:
@@ -154,14 +253,24 @@ def create_kyc_submission(
         "requestBody": {
             "required": True,
             "content": {
-                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "document_type": {"type": "string"},
+                        },
+                    }
+                },
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
             },
         }
     },
 )
 async def upload_kyc_submission(
     request: Request,
-    document_type: KYCDocumentType = Query(),
+    document_type: KYCDocumentType | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     context: RequestContext = Depends(get_request_context),
@@ -169,8 +278,25 @@ async def upload_kyc_submission(
     settings: Settings = Depends(get_settings),
 ) -> KYCSubmissionRead:
     """Validate, envelope-encrypt, and store a document without writing plaintext to disk."""
-    data = await _read_upload_body(request, settings.KYC_MAX_FILE_SIZE_BYTES)
-    declared_type = request.headers.get("content-type", "").split(";", maxsplit=1)[0].lower()
+    data, declared_type, form_document_type = await _read_upload_body(
+        request,
+        settings.KYC_MAX_FILE_SIZE_BYTES,
+    )
+    if (
+        document_type is not None
+        and form_document_type is not None
+        and document_type != form_document_type
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="KYC document type values do not match.",
+        )
+    effective_document_type = document_type or form_document_type
+    if effective_document_type is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="KYC document type is required.",
+        )
     try:
         content_type = validate_document(
             data,
@@ -193,7 +319,7 @@ async def upload_kyc_submission(
             submit_kyc_document_file,
             db,
             user=current_user,
-            document_type=document_type,
+            document_type=effective_document_type,
             data=data,
             content_type=content_type,
             storage=storage,
