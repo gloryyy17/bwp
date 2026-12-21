@@ -2,6 +2,17 @@
 
 Centralized Python/FastAPI backend for the Buddhist Welfare Program (BWP), a referral-based, KYC-reviewed donation platform.
 
+## Main Features
+
+- Donor registration and JWT authentication
+- Refresh-token rotation and OTP challenge support
+- Server-side role-based access control
+- Authenticated profile retrieval and updates
+- KYC metadata submission and encrypted document upload
+- SUPER_ADMIN KYC review and secure document download
+- Cause, referral, donation, payment, ledger and audit workflows
+- React Admin Dashboard backed by real FastAPI endpoints
+
 ## Tech Stack
 
 - **Python** 3.11+
@@ -10,6 +21,42 @@ Centralized Python/FastAPI backend for the Buddhist Welfare Program (BWP), a ref
 - **Alembic** for schema migrations
 - **Pydantic v2** + **pydantic-settings**
 - **Pytest** + **httpx** + **Ruff**
+- **React 19** + **TypeScript** + **Vite** + **Vitest**
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Backend setup](docs/backend-setup.md)
+- [Admin Dashboard](docs/admin-dashboard.md)
+- [Database and migrations](docs/database-and-migrations.md)
+- [Supabase setup](docs/supabase-setup.md)
+- [KYC security](docs/kyc-security.md)
+- [API reference](docs/api-reference.md)
+- [Future APK integration](docs/apk-api-integration-guide.md)
+- [Testing](docs/testing-guide.md)
+- [Deployment](docs/deployment-guide.md)
+- [Team handover](docs/team-handover.md)
+
+## Current Implementation Status
+
+Verified for the repository:
+
+- Backend tests: 45 passed
+- Admin Dashboard tests: 12 passed
+- Admin production build: passed
+- Ruff lint and formatting: passed
+- Local and Supabase read-only `SELECT 1`: passed
+- Alembic repository head: `b6c4a9d21f70`
+
+Pending separate authorization or implementation:
+
+- Production migration
+- Production data transfer
+- Backup creation and restore validation
+- Legacy KYC document migration
+- Dedicated application submission/status API
+- Android APK integration
+- Automatic deployment
 
 ## Local Setup
 
@@ -90,7 +137,7 @@ than copying credentials into the repository:
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `30` (or your chosen policy) |
 | `ALLOWED_ORIGINS` | Comma-separated, exact HTTPS origins for the deployed admin and end-user web clients; no wildcard |
 | `MOCK_MODE` | `false` |
-| `SUPABASE_URL` | `https://scwaolrnqowcuzjnebdt.supabase.co` |
+| `SUPABASE_URL` | `<SUPABASE_PROJECT_URL>` |
 | `SUPABASE_SECRET_KEY` | Current backend-only Supabase secret API key (`sb_secret_...`) |
 | `KYC_ENCRYPTION_KEY` | Base64-encoded random 32-byte key; keep a protected offline backup |
 | `KYC_MAX_FILE_SIZE_BYTES` | `10485760` |
@@ -158,6 +205,11 @@ The web admin signs in with `POST /api/v1/auth/login` and loads the authenticate
 continues to follow each endpoint's role checks. Login currently uses email and password; the
 separate OTP endpoints are not enforced as login MFA.
 
+An authenticated user may update permitted profile fields with `PATCH /api/v1/auth/me`.
+The endpoint accepts optional `full_name` and `phone` values, rejects duplicate phone numbers,
+and records profile changes in the audit log. Registration and other identity fields retain their
+existing validation rules.
+
 The dashboard data endpoints are `GET /api/v1/admin/overview`, `/statistics?months=6`, `/users`,
 and `/referrals`. Statistics include monthly verified donation credits, refunds, and verified fund
 utilization for a 3–12 month range.
@@ -186,8 +238,11 @@ endpoint.
 
 ## KYC Document Protection
 
-The secure upload endpoint is `POST /api/v1/kyc/submissions/upload?document_type=PAN` and accepts
-raw PDF, JPEG, or PNG bytes. The backend encrypts each file with AES-256-GCM before uploading
+The secure upload endpoint is `POST /api/v1/kyc/submissions/upload` and accepts authenticated
+`multipart/form-data` with a `file` field and a `document_type` field. For existing clients, it
+also accepts raw PDF, JPEG, or PNG bytes with `document_type` as a query parameter. Multipart
+request size is bounded and parsed in memory; temporary upload data is closed after processing.
+The backend validates the file signature and encrypts each file with AES-256-GCM before uploading
 ciphertext to the private Supabase Storage bucket `kyc-documents`. Configure `SUPABASE_URL`,
 `SUPABASE_SECRET_KEY`, and `KYC_ENCRYPTION_KEY` in the backend environment; uploads fail
 closed with `503` until they are configured. Use a new `sb_secret_...` API key, not the legacy
@@ -201,7 +256,7 @@ python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)
 ```
 
 In Render, set the three values under the backend service's Environment settings. Use the
-project URL `https://scwaolrnqowcuzjnebdt.supabase.co`; add the Supabase secret API key and
+project URL supplied by Supabase; add the Supabase secret API key and
 generated encryption key as secret values, not in this file. To create and verify the bucket as private, run
 `python scripts/configure_supabase_kyc_bucket.py` from a private operator environment with those
 variables set. The setup command refuses to use an existing public bucket.
@@ -223,10 +278,12 @@ Do not trust forwarded headers from all IPs if clients can bypass the hosting pr
 rejects requests it sees as HTTP and sends an HSTS header on accepted production responses.
 
 Existing `POST /api/v1/kyc/submissions` submissions contain only a document reference and are not
-encrypted by this flow. The protected end-user uploader has not been changed to use the secure
-upload endpoint. Do not treat KYC as production-ready until the uploader is integrated, the
+encrypted by this flow. A client-provided reference is not proof that a document exists or belongs
+to the submitter; legacy submissions without secure document metadata cannot be approved through
+the review API. Keep those references intact while locating and validating their original files.
+Do not treat KYC as production-ready until the authorized user client is integrated, the
 `alembic upgrade head` migration is applied to the intended database, and Supabase settings are
-verified in staging. Never use real identity documents for initial tests.
+verified in isolated staging. Never use real identity documents for initial tests.
 The follow-up migration preserves the prior key-reference values as legacy metadata; those old
 objects are not automatically copied or decrypted by the Supabase adapter.
 
