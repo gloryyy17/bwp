@@ -19,6 +19,7 @@ import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
@@ -36,6 +37,7 @@ class MainActivity : FlutterActivity() {
         private const val PREFS_NAME = "bwp_secure_vault"
         private const val PICK_KYC_DOCUMENT_REQUEST = 4109
         private const val PICK_GOOGLE_ACCOUNT_REQUEST = 4110
+        private const val MAX_KYC_FILE_BYTES = 10 * 1024 * 1024L
     }
 
     private var pendingPickerResult: MethodChannel.Result? = null
@@ -108,7 +110,7 @@ class MainActivity : FlutterActivity() {
                             type = "*/*"
                             putExtra(
                                 Intent.EXTRA_MIME_TYPES,
-                                arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"),
+                                arrayOf("application/pdf", "image/jpeg", "image/png"),
                             )
                         }
                         startActivityForResult(intent, PICK_KYC_DOCUMENT_REQUEST)
@@ -227,24 +229,31 @@ class MainActivity : FlutterActivity() {
         }
         val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
         val digest = MessageDigest.getInstance("SHA-256")
+        val output = ByteArrayOutputStream()
         var totalRead = 0L
         contentResolver.openInputStream(uri)?.use { stream ->
             val buffer = ByteArray(8192)
             var bytesRead: Int
             while (stream.read(buffer).also { bytesRead = it } != -1) {
-                digest.update(buffer, 0, bytesRead)
                 totalRead += bytesRead
+                if (totalRead > MAX_KYC_FILE_BYTES) {
+                    throw IllegalArgumentException("KYC document exceeds the 10 MB size limit.")
+                }
+                digest.update(buffer, 0, bytesRead)
+                output.write(buffer, 0, bytesRead)
             }
+        } ?: throw IllegalStateException("Could not read the selected document.")
+        if (totalRead <= 0L) {
+            throw IllegalArgumentException("The selected KYC document is empty.")
         }
-        if (sizeBytes <= 0L) {
-            sizeBytes = totalRead
-        }
+        sizeBytes = totalRead
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
         return mapOf(
             "fileName" to fileName,
             "mimeType" to mimeType,
             "sizeBytes" to sizeBytes,
             "sha256" to sha256,
+            "bytes" to output.toByteArray(),
         )
     }
 

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:uuid/uuid.dart';
 
 import '../models/bwp_models.dart';
@@ -301,6 +303,8 @@ class DevMockBwpRepository implements BwpRepository {
   Future<KycSubmissionItem> submitKycDocument({
     required KycDocumentType documentType,
     required String documentReference,
+    Uint8List? fileBytes,
+    String? contentType,
   }) async {
     if (_user.kycStatus == KycStatus.approved) {
       throw const ApiException(

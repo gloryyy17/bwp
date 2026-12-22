@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -504,11 +505,15 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
   Future<bool> submitKyc({
     required KycDocumentType documentType,
     required String documentReference,
+    Uint8List? fileBytes,
+    String? contentType,
   }) async {
     return (await _runGuarded(() async {
           await repo.submitKycDocument(
             documentType: documentType,
             documentReference: documentReference,
+            fileBytes: fileBytes,
+            contentType: contentType,
           );
           _user = await repo.getMe();
           _kycOverview = await repo.getKycOverview();

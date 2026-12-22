@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/bwp_models.dart';
 
 abstract class BwpRepository {
@@ -49,6 +51,8 @@ abstract class BwpRepository {
   Future<KycSubmissionItem> submitKycDocument({
     required KycDocumentType documentType,
     required String documentReference,
+    Uint8List? fileBytes,
+    String? contentType,
   });
   Future<KycOverview> getKycOverview();
   Future<List<KycSubmissionItem>> listKycQueue({

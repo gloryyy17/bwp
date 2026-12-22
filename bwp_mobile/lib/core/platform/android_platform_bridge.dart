@@ -6,12 +6,14 @@ class PickedKycDocument {
     required this.mimeType,
     required this.sizeBytes,
     required this.sha256,
+    this.bytes,
   });
 
   final String fileName;
   final String mimeType;
   final int sizeBytes;
   final String sha256;
+  final Uint8List? bytes;
 
   /// Generates a private vault storage reference compatible with `POST /api/v1/kyc/submissions`
   /// without exposing local device paths or public URLs.
@@ -37,11 +39,13 @@ class AndroidPlatformBridge {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>('pickKycDocument');
       if (raw == null) return null;
+      final rawBytes = raw['bytes'];
       return PickedKycDocument(
         fileName: raw['fileName']?.toString() ?? 'document',
         mimeType: raw['mimeType']?.toString() ?? 'application/octet-stream',
         sizeBytes: (raw['sizeBytes'] as num?)?.toInt() ?? 0,
         sha256: raw['sha256']?.toString() ?? '',
+        bytes: rawBytes is Uint8List ? rawBytes : null,
       );
     } on MissingPluginException {
       return null;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -95,6 +96,85 @@ class BwpApiClient {
       body: body,
       authenticated: authenticated,
     );
+  }
+
+  /// Sends raw binary bytes (used for encrypted KYC document uploads) with
+  /// bearer auth, correlation ID, and automatic single-flight 401 refresh.
+  Future<dynamic> postBytes(
+    String path, {
+    Map<String, String>? queryParameters,
+    required Uint8List bytes,
+    required String contentType,
+    bool authenticated = true,
+    bool allowRetryAfterRefresh = true,
+  }) async {
+    final uri = Uri.parse('$baseUrl$path').replace(
+      queryParameters: queryParameters?.isEmpty ?? true ? null : queryParameters,
+    );
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      'Content-Type': contentType,
+      'X-Request-ID': _uuid.v4(),
+    };
+    if (authenticated) {
+      final token = await _tokenStorage.read(SecureTokenStorage.accessTokenKey);
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    }
+
+    http.Response response;
+    try {
+      response = await _http
+          .post(uri, headers: headers, body: bytes)
+          .timeout(const Duration(seconds: 90));
+    } on SocketException {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_OFFLINE',
+        message: 'Cannot reach BWP server. Check your internet or API URL.',
+        isNetworkError: true,
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        statusCode: 408,
+        code: 'TIMEOUT',
+        message: 'Document upload timed out. Please try again.',
+        isNetworkError: true,
+      );
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        statusCode: 0,
+        code: 'CLIENT_ERROR',
+        message: e.message,
+        isNetworkError: true,
+      );
+    }
+
+    if (response.statusCode == 401 &&
+        authenticated &&
+        allowRetryAfterRefresh &&
+        path != '/api/v1/auth/refresh') {
+      final refreshed = await _refreshSession();
+      if (refreshed) {
+        return postBytes(
+          path,
+          queryParameters: queryParameters,
+          bytes: bytes,
+          contentType: contentType,
+          authenticated: authenticated,
+          allowRetryAfterRefresh: false,
+        );
+      }
+      onSessionExpired?.call();
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.isEmpty) return null;
+      return jsonDecode(response.body);
+    }
+
+    throw _parseError(response);
   }
 
   Future<dynamic> _request(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_localizations.dart';
@@ -50,12 +51,23 @@ class _KycScreenState extends State<KycScreen> {
 
   Future<void> _pickDocument() async {
     final controller = context.read<BwpAppController>();
-    final picked = await controller.platformBridge.pickKycDocument();
+    PickedKycDocument? picked;
+    try {
+      picked = await controller.platformBridge.pickKycDocument();
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message ?? 'Could not read the selected KYC document.'),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     if (picked != null && controller.user != null) {
       setState(() {
         _pickedFile = picked;
-        _refController.text = picked.toPrivateVaultReference(
+        _refController.text = picked!.toPrivateVaultReference(
           userId: controller.user!.id,
           documentType: _docType.apiValue,
         );
@@ -72,6 +84,18 @@ class _KycScreenState extends State<KycScreen> {
   }
 
   Future<void> _submitKyc() async {
+    final controller = context.read<BwpAppController>();
+    final pickedBytes = _pickedFile?.bytes;
+    if (!controller.repo.isDevMock && (pickedBytes == null || pickedBytes.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please select a PDF, JPEG, or PNG document from your device before submitting.',
+          ),
+        ),
+      );
+      return;
+    }
     final ref = _refController.text.trim();
     if (ref.length < 4) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -83,10 +107,11 @@ class _KycScreenState extends State<KycScreen> {
       );
       return;
     }
-    final controller = context.read<BwpAppController>();
     final ok = await controller.submitKyc(
       documentType: _docType,
       documentReference: ref,
+      fileBytes: pickedBytes,
+      contentType: _pickedFile?.mimeType,
     );
     if (!mounted) return;
     if (ok) {

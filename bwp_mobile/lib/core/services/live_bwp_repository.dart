@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
@@ -240,13 +241,23 @@ class LiveBwpRepository implements BwpRepository {
   Future<KycSubmissionItem> submitKycDocument({
     required KycDocumentType documentType,
     required String documentReference,
+    Uint8List? fileBytes,
+    String? contentType,
   }) async {
-    final json = await _api.post(
-      '/api/v1/kyc/submissions',
-      body: {
-        'document_type': documentType.apiValue,
-        'document_reference': documentReference.trim(),
-      },
+    if (fileBytes == null || fileBytes.isEmpty) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'FILE_REQUIRED',
+        message: 'Please select a valid PDF, JPEG, or PNG document to upload.',
+      );
+    }
+    final normalizedType = (contentType ?? '').split(';').first.trim().toLowerCase();
+    final effectiveType = normalizedType.isEmpty ? 'application/octet-stream' : normalizedType;
+    final json = await _api.postBytes(
+      '/api/v1/kyc/submissions/upload',
+      queryParameters: {'document_type': documentType.apiValue},
+      bytes: fileBytes,
+      contentType: effectiveType,
     ) as Map<String, dynamic>;
     return KycSubmissionItem.fromJson(json);
   }
