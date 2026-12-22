@@ -1,62 +1,57 @@
-import type { GalleryPhoto, InvolvementOption, ProgramArea } from "../types";
+import type {
+  FeaturedProjectFallback,
+  GalleryPhoto,
+  ProgramArea,
+  TestimonialItem,
+} from "../types";
 
-export const BWP_LOGO_SRC = "/bwp-logo.jpg";
+export const BWP_LOGO_SRC = "/bwp-logo.png";
 
 export const HERO_MEDIA = {
-  imageUrl: "/images/mahabodhi-hero.jpg",
+  imageUrl: "/images/figma/hero-community.png",
   imageAlt:
-    "Mahabodhi Temple at Bodh Gaya surrounded by serene greenery and community gathering",
+    "Community members, teachers, and children planting trees near a bright rural school",
 };
 
 export const HERO_SLIDES = [
   {
-    imageUrl: "/images/mahabodhi-hero.jpg",
+    imageUrl: "/images/figma/hero-community.png",
     imageAlt:
-      "Mahabodhi Temple at Bodh Gaya surrounded by serene greenery and community gathering",
-    caption: "Mahabodhi Temple, Bodh Gaya",
+      "Community members, teachers, and children planting trees near a bright rural school",
+    caption: "Community Development & Rural Upliftment",
   },
   {
-    imageUrl:
-      "https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&w=1400&q=80",
-    imageAlt: "Students learning together in a community classroom",
-    caption: "Community Education & Youth Learning",
+    imageUrl: "/images/figma/sector-education.png",
+    imageAlt: "Students learning in a rural school classroom",
+    caption: "Education & Schools",
   },
   {
-    imageUrl: "/images/sanchi-stupa.jpg",
-    imageAlt: "Historic Buddhist Stupa at Sanchi representing community unity",
-    caption: "Cultural Heritage & Rural Outreach",
+    imageUrl: "/images/figma/sector-farming.png",
+    imageAlt: "Farmers tending sustainable green terraced farmland at sunrise",
+    caption: "Farming & Agriculture",
   },
   {
-    imageUrl: "/images/vipassana-pagoda.jpg",
-    imageAlt: "Global Vipassana Pagoda representing peace and community harmony",
-    caption: "Monasteries & Vihar Support",
+    imageUrl: "/images/figma/sector-monasteries.png",
+    imageAlt: "Historic monastery courtyard in warm morning sunlight",
+    caption: "Art, Culture & Monasteries",
   },
 ];
 
 export const INTRO_MEDIA = {
-  imageUrl:
-    "https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&w=1400&q=80",
-  imageAlt:
-    "Students learning together in a community classroom supported by educational initiatives",
+  imageUrl: "/images/figma/about-collaborators.png",
+  imageAlt: "Volunteers and community educators collaborating around project plans",
 };
 
 export const MISSION_VISION_MEDIA = {
-  missionUrl:
-    "https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=1400&q=80",
-  missionAlt: "Community members and children smiling together during a welfare outreach program",
-  visionUrl: "/images/vipassana-pagoda.jpg",
-  visionAlt: "Peaceful Buddhist pagoda architecture symbolizing long-term community harmony",
-};
-
-export const MICRO_GIVING_MEDIA = {
-  imageUrl:
-    "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1400&q=80",
-  imageAlt: "Volunteers and community members organizing essential supplies together",
+  missionUrl: "/images/figma/about-collaborators.png",
+  missionAlt: "Volunteers and community educators collaborating around project plans",
+  visionUrl: "/images/figma/sector-monasteries.png",
+  visionAlt: "Historic monastery courtyard symbolizing long-term community harmony",
 };
 
 export const DONATION_BANNER_MEDIA = {
-  imageUrl: "/images/sanchi-stupa.jpg",
-  imageAlt: "Historic Buddhist Stupa at Sanchi representing community unity and social upliftment",
+  imageUrl: "/images/figma/hero-community.png",
+  imageAlt: "Community members collaborating for sustainable development",
 };
 
 export const CORE_PROGRAMS: ProgramArea[] = [
@@ -64,251 +59,235 @@ export const CORE_PROGRAMS: ProgramArea[] = [
     slug: "education-and-schools",
     title: "Education & Schools",
     shortDescription:
-      "Textbooks, learning kits, school infrastructure support, and scholarships for first-generation learners in rural communities.",
+      "Strengthening rural classrooms, digital libraries, teacher training, and scholarships for underserved students.",
     fullDescription:
-      "Education is the cornerstone of long-term community upliftment. BWP supports community schools, study centers, textbooks, and student scholarships so children and youth in underserved areas have consistent access to quality learning.",
+      "Education is the cornerstone of long-term community upliftment. BWP supports rural classrooms, digital libraries, teacher training, and student scholarships so underserved learners have consistent access to quality education.",
     objectives: [
-      "Support school supplies, textbooks, and student learning kits",
-      "Assist community study centers and residential education",
-      "Encourage first-generation learners through structured scholarships",
+      "Strengthen rural classrooms with solar and digital learning kits",
+      "Support textbooks, digital libraries, and teacher training",
+      "Provide structured scholarships for underserved students",
     ],
     categoryKeys: ["EDUCATION", "SCHOOLS"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Students engaged in classroom learning with books and study materials",
+    imageUrl: "/images/figma/sector-education.png",
+    imageAlt: "Students learning in a rural school classroom",
   },
   {
-    slug: "it-infrastructure",
-    title: "IT Infrastructure",
+    slug: "hospitals-and-healthcare",
+    title: "Hospitals & Healthcare",
     shortDescription:
-      "Bridging the rural digital divide through computer labs, internet connectivity, and foundational digital literacy.",
+      "Expanding primary care clinics, maternal health camps, diagnostic equipment, and essential medicine access.",
     fullDescription:
-      "Access to technology opens pathways to modern education and employment. BWP works to establish community computer labs, digital classrooms, and basic IT training facilities in underserved regions.",
+      "Dignified living requires accessible healthcare. BWP supports primary care clinics, maternal and pediatric health camps, diagnostic equipment, and essential medicines for families and elderly monastics.",
     objectives: [
-      "Equip community centers and schools with computers and connectivity",
-      "Provide foundational digital literacy for students and youth",
-      "Support transparent digital record-keeping for local initiatives",
-    ],
-    categoryKeys: ["IT_INFRASTRUCTURE", "DIGITAL", "TECHNOLOGY"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Youth learning digital skills on computers in a community training room",
-  },
-  {
-    slug: "art-and-culture",
-    title: "Art & Culture",
-    shortDescription:
-      "Preserving Buddhist heritage, community cultural gatherings, traditional arts, and Pali-literary education.",
-    fullDescription:
-      "Cultural identity strengthens community cohesion. BWP supports traditional arts, heritage preservation, community cultural programs, and educational workshops that keep timeless values alive for younger generations.",
-    objectives: [
-      "Preserve Buddhist art, heritage sites, and cultural traditions",
-      "Support community cultural gatherings and youth workshops",
-      "Encourage literature, language, and historical awareness",
-    ],
-    categoryKeys: ["ART_CULTURE", "CULTURE", "ART"],
-    imageUrl: "/images/nalanda-heritage.jpg",
-    imageAlt: "Historic Nalanda ruins representing centuries of Buddhist scholarship and heritage",
-  },
-  {
-    slug: "healthcare",
-    title: "Healthcare",
-    shortDescription:
-      "Primary medical camps, essential medicines, elder care, and hospital access support for vulnerable families.",
-    fullDescription:
-      "Dignified living requires accessible healthcare. BWP supports primary health checkup camps, essential medicine distribution, cataract and preventive care, and medical assistance for elderly monastics and rural families.",
-    objectives: [
-      "Organize primary healthcare and preventive screening camps",
-      "Provide essential medicines and elder healthcare support",
-      "Assist community clinics and hospital outreach initiatives",
+      "Expand primary care clinics and mobile maternal health camps",
+      "Provide diagnostic equipment and essential medicine access",
+      "Support elder healthcare and preventive screening drives",
     ],
     categoryKeys: ["HEALTHCARE", "HEALTH", "ELDER_CARE"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Healthcare professional consulting with community members during a medical camp",
+    imageUrl: "/images/figma/sector-healthcare.png",
+    imageAlt: "Doctor consulting with a family in a community health clinic",
+  },
+  {
+    slug: "it-companies-and-technology",
+    title: "IT Companies & Technology",
+    shortDescription:
+      "Building community coding labs, rural digital literacy programs, and civic technology partnerships.",
+    fullDescription:
+      "Access to technology opens pathways to modern education and employment. BWP works to establish community coding labs, rural digital literacy programs, and civic technology partnerships.",
+    objectives: [
+      "Establish community coding labs and computer access centers",
+      "Run rural digital literacy programs for youth",
+      "Foster civic technology partnerships for local governance",
+    ],
+    categoryKeys: ["IT_INFRASTRUCTURE", "DIGITAL", "TECHNOLOGY"],
+    imageUrl: "/images/figma/sector-it.png",
+    imageAlt: "Young adults collaborating on laptops in a digital hub",
+  },
+  {
+    slug: "entrepreneurship-and-business",
+    title: "Entrepreneurship & Business",
+    shortDescription:
+      "Supporting women-led enterprises, vocational skill incubators, and fair market access for artisans.",
+    fullDescription:
+      "Long-term welfare enables families to stand on their own feet. BWP supports women-led micro-enterprises, vocational skill incubators, and fair market access for rural artisans.",
+    objectives: [
+      "Support women-led enterprises and self-help cooperatives",
+      "Provide vocational skill incubators and mentorship",
+      "Connect local artisans to fair, sustainable markets",
+    ],
+    categoryKeys: ["LIVELIHOOD", "ENTREPRENEURSHIP", "SKILL_DEVELOPMENT"],
+    imageUrl: "/images/figma/sector-enterprise.png",
+    imageAlt: "Female rural entrepreneur in her textile workshop",
   },
   {
     slug: "farming-and-agriculture",
     title: "Farming & Agriculture",
     shortDescription:
-      "Sustainable farming practices, water conservation, soil health, and rural agricultural resilience.",
+      "Funding solar irrigation, organic seed banks, soil conservation, and climate-resilient farming cooperatives.",
     fullDescription:
-      "Many underserved Buddhist communities live in rural agricultural regions. BWP supports sustainable farming awareness, seed and tool assistance, water conservation, and eco-friendly cultivation methods.",
+      "Many underserved communities live in rural agricultural regions. BWP funds solar drip irrigation, organic seed banks, soil conservation, and climate-resilient farming cooperatives.",
     objectives: [
-      "Promote sustainable and climate-resilient farming techniques",
-      "Support rural water conservation and soil stewardship",
-      "Strengthen food security and smallholder farmer livelihoods",
+      "Fund water-saving solar drip irrigation for smallholders",
+      "Establish organic seed banks and soil conservation programs",
+      "Strengthen climate-resilient farming cooperatives",
     ],
     categoryKeys: ["FARMING", "AGRICULTURE", "ENVIRONMENT"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Lush green agricultural fields in rural India under clear morning light",
+    imageUrl: "/images/figma/sector-farming.png",
+    imageAlt: "Farmers tending sustainable green terraced farmland at sunrise",
   },
   {
-    slug: "monasteries-and-vihar-support",
-    title: "Monasteries & Vihar Support",
+    slug: "art-culture-and-monasteries",
+    title: "Art, Culture & Monasteries",
     shortDescription:
-      "Upkeep of local vihars, meditation spaces, daily annadaan nutrition, and monastic community welfare.",
+      "Preserving living heritage, traditional crafts, monastic education centers, and community cultural spaces.",
     fullDescription:
-      "Vihars and monasteries serve as spiritual, educational, and community anchors. BWP supports essential vihar maintenance, daily annadaan kitchens, solar water heating, and peaceful spaces for community gathering and study.",
+      "Cultural identity strengthens community cohesion. BWP preserves living Buddhist heritage, traditional crafts, monastic education centers, daily annadaan, and welcoming community cultural spaces.",
     objectives: [
-      "Support upkeep and essential facilities at community vihars",
-      "Sustain daily annadaan and nutrition kitchens for visitors and elders",
-      "Provide winter care and living support for resident monastics",
+      "Preserve living heritage, traditional crafts, and monastic sites",
+      "Support monastic education centers and daily nutrition kitchens",
+      "Maintain peaceful community cultural and meditation spaces",
     ],
-    categoryKeys: ["MONASTERIES", "VIHAR", "FOOD_SEVA"],
-    imageUrl: "/images/vipassana-pagoda.jpg",
-    imageAlt: "Serene Buddhist pagoda and vihar grounds for meditation and community gathering",
+    categoryKeys: ["ART_CULTURE", "CULTURE", "ART", "MONASTERIES", "VIHAR", "FOOD_SEVA"],
+    imageUrl: "/images/figma/sector-monasteries.png",
+    imageAlt: "Historic monastery courtyard in warm morning sunlight",
+  },
+];
+
+export const FEATURED_PROJECTS_FALLBACK: FeaturedProjectFallback[] = [
+  {
+    id: "proj-solar-classrooms",
+    title: "Solar Digital Classrooms",
+    category: "Education & Schools",
+    filterKey: "Education",
+    description:
+      "Equipping 12 rural primary schools with solar power, tablets, and bilingual learning kits.",
+    imageUrl: "/images/figma/project-solar.png",
+    raisedLabel: "Verified Sync",
+    goalLabel: "Active Program",
+    progressPct: 75,
   },
   {
-    slug: "entrepreneurship-and-livelihood",
-    title: "Entrepreneurship & Livelihood",
-    shortDescription:
-      "Vocational skill training, micro-enterprise guidance, and self-reliance programs for youth and women.",
-    fullDescription:
-      "Long-term welfare means enabling families to stand on their own feet. BWP supports vocational training, craft and small-business skill building, and community self-help initiatives.",
-    objectives: [
-      "Provide vocational and practical livelihood skill training",
-      "Support women-led self-help groups and rural artisans",
-      "Encourage ethical local entrepreneurship and financial literacy",
-    ],
-    categoryKeys: ["LIVELIHOOD", "ENTREPRENEURSHIP", "SKILL_DEVELOPMENT"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Community members collaborating in a livelihood and entrepreneurship workshop",
+    id: "proj-maternal-health",
+    title: "Mobile Maternal Health Unit",
+    category: "Hospitals & Healthcare",
+    filterKey: "Healthcare",
+    description:
+      "Bringing prenatal screenings, vaccinations, and pediatric care to 18 remote hill villages.",
+    imageUrl: "/images/figma/project-maternal.png",
+    raisedLabel: "Verified Sync",
+    goalLabel: "Active Program",
+    progressPct: 68,
   },
   {
-    slug: "other-welfare-initiatives",
-    title: "Other Welfare Initiatives",
-    shortDescription:
-      "Targeted community relief, clean drinking water, winter care, and approved local welfare drives.",
-    fullDescription:
-      "Community needs evolve across seasons and regions. BWP maintains a flexible, KYC- and admin-reviewed category for approved local welfare drives, seasonal relief, and essential civic infrastructure.",
-    objectives: [
-      "Respond to verified seasonal needs such as winter care and relief",
-      "Support clean drinking water and sanitation improvements",
-      "Fund approved community-proposed welfare initiatives",
-    ],
-    categoryKeys: ["OTHER", "WELFARE", "RELIEF"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1469571486292-0ba58a3f068b?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Hands joining together in solidarity for community welfare and support",
+    id: "proj-solar-irrigation",
+    title: "Solar Drip Irrigation Co-op",
+    category: "Farming & Agriculture",
+    filterKey: "Agriculture",
+    description:
+      "Installing water-saving solar pumps for 45 smallholder farming families to secure year-round harvests.",
+    imageUrl: "/images/figma/project-irrigation.png",
+    raisedLabel: "Verified Sync",
+    goalLabel: "Active Program",
+    progressPct: 80,
+  },
+];
+
+export const TESTIMONIALS: TestimonialItem[] = [
+  {
+    id: "t-1",
+    quote:
+      "Contributing ₹360 a year felt small, yet seeing our village school receive solar reading lamps made the collective impact unmistakable.",
+    author: "Ananya Deshmukh",
+    role: "Monthly Donor",
+  },
+  {
+    id: "t-2",
+    quote:
+      "Having transparent fund utilization reports alongside local vihar and school initiatives gives our entire community confidence to participate.",
+    author: "Rajesh Kamble",
+    role: "Community Partner",
+  },
+  {
+    id: "t-3",
+    quote:
+      "The ₹1 a day model makes structured welfare accessible to everyday families while supporting real grassroots development.",
+    author: "Dr. Meera Sonawane",
+    role: "Healthcare Volunteer",
   },
 ];
 
 export const GALLERY_PHOTOS: GalleryPhoto[] = [
   {
     id: "gal-1",
-    title: "Mahabodhi Temple Heritage",
-    caption: "Peaceful grounds of Mahabodhi Temple, Bodh Gaya — an enduring symbol of compassion and wisdom.",
-    category: "Monasteries & Vihars",
-    imageUrl: "/images/mahabodhi-hero.jpg",
-    aspect: "tall",
-  },
-  {
-    id: "gal-2",
-    title: "Community Classroom Learning",
-    caption: "Supporting young learners with books, mentorship, and structured educational access.",
+    title: "Community Tree Planting & Schools",
+    caption: "Community members, teachers, and children planting trees near a rural school.",
     category: "Education",
-    imageUrl:
-      "https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&w=1200&q=80",
+    imageUrl: "/images/figma/hero-community.png",
     aspect: "wide",
   },
   {
+    id: "gal-2",
+    title: "Collective Action Network",
+    caption: "Volunteers and community educators collaborating around local development plans.",
+    category: "Community & Healthcare",
+    imageUrl: "/images/figma/about-collaborators.png",
+    aspect: "square",
+  },
+  {
     id: "gal-3",
-    title: "Sanchi Stupa Heritage",
-    caption: "A timeless landmark of Buddhist heritage, community dignity, and collective harmony.",
-    category: "Art & Culture",
-    imageUrl: "/images/sanchi-stupa.jpg",
+    title: "Rural Classroom Learning",
+    caption: "Students learning together in a rural school classroom.",
+    category: "Education",
+    imageUrl: "/images/figma/sector-education.png",
     aspect: "square",
   },
   {
     id: "gal-4",
-    title: "Sustainable Rural Agriculture",
-    caption: "Empowering rural farming families with sustainable cultivation and water stewardship.",
-    category: "Agriculture & Nature",
-    imageUrl:
-      "https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=1200&q=80",
+    title: "Primary Healthcare Outreach",
+    caption: "Doctor consulting with a family in a community health clinic.",
+    category: "Community & Healthcare",
+    imageUrl: "/images/figma/sector-healthcare.png",
     aspect: "wide",
   },
   {
     id: "gal-5",
-    title: "Community Health Outreach",
-    caption: "Primary medical checkups and essential medicine support for rural elders and families.",
-    category: "Community & Healthcare",
-    imageUrl:
-      "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80",
+    title: "Digital Literacy Hub",
+    caption: "Young adults collaborating on laptops in a community digital hub.",
+    category: "Education",
+    imageUrl: "/images/figma/sector-it.png",
     aspect: "square",
   },
   {
     id: "gal-6",
-    title: "Nalanda Educational Heritage",
-    caption: "Inspired by India's historic centers of learning to nurture modern rural scholarship.",
-    category: "Education",
-    imageUrl: "/images/nalanda-heritage.jpg",
+    title: "Women-Led Enterprise",
+    caption: "Female rural entrepreneur in her textile workshop.",
+    category: "Art & Culture",
+    imageUrl: "/images/figma/sector-enterprise.png",
     aspect: "tall",
   },
   {
     id: "gal-7",
-    title: "Global Vipassana Pagoda",
-    caption: "Supporting serene spaces for meditation, community reflection, and vihar care.",
-    category: "Monasteries & Vihars",
-    imageUrl: "/images/vipassana-pagoda.jpg",
-    aspect: "square",
-  },
-  {
-    id: "gal-8",
-    title: "Community Food & Supply Drive",
-    caption: "Volunteers organizing essential nutrition and community welfare kits together.",
-    category: "Community & Healthcare",
-    imageUrl:
-      "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1200&q=80",
+    title: "Sustainable Terraced Farming",
+    caption: "Farmers tending sustainable green terraced farmland at sunrise.",
+    category: "Agriculture & Nature",
+    imageUrl: "/images/figma/sector-farming.png",
     aspect: "wide",
   },
   {
+    id: "gal-8",
+    title: "Monastery Courtyard & Heritage",
+    caption: "Historic monastery courtyard in warm morning sunlight.",
+    category: "Monasteries & Vihars",
+    imageUrl: "/images/figma/sector-monasteries.png",
+    aspect: "tall",
+  },
+  {
     id: "gal-9",
-    title: "Digital Literacy & Youth Skills",
-    caption: "Equipping young community members with computer access and practical IT skills.",
+    title: "Solar Digital Classrooms",
+    caption: "Equipping rural primary schools with solar power and digital learning kits.",
     category: "Education",
-    imageUrl:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80",
+    imageUrl: "/images/figma/project-solar.png",
     aspect: "square",
-  },
-];
-
-export const GET_INVOLVED_OPTIONS: InvolvementOption[] = [
-  {
-    id: "donate",
-    title: "Support Through Donations",
-    description:
-      "Contribute to approved welfare causes through our referral-based, KYC-verified donor platform with transparent fund tracking.",
-    ctaLabel: "Learn How to Donate",
-    route: "/donate",
-    imageUrl:
-      "https://images.unsplash.com/photo-1532629345422-7515f3d16bb6?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Hands offering support for community welfare initiatives",
-  },
-  {
-    id: "volunteer",
-    title: "Volunteer With Us",
-    description:
-      "Lend your time and skills to community education, healthcare camps, vihar support, and rural development drives.",
-    ctaLabel: "Connect With Our Team",
-    route: "/contact",
-    imageUrl:
-      "https://images.unsplash.com/photo-1559027615-cd4628902d4a?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Community volunteers working together outdoors",
-  },
-  {
-    id: "partner",
-    title: "Partner With BWP",
-    description:
-      "Collaborate as an educational institution, healthcare provider, or community organization to expand sustainable impact.",
-    ctaLabel: "Explore Partnerships",
-    route: "/contact",
-    imageUrl:
-      "https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Organizational partners collaborating on community welfare programs",
   },
 ];
 

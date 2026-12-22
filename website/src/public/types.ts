@@ -34,12 +34,21 @@ export interface GalleryPhoto {
   aspect: "tall" | "wide" | "square";
 }
 
-export interface InvolvementOption {
+export interface FeaturedProjectFallback {
   id: string;
   title: string;
+  category: string;
+  filterKey: "Education" | "Healthcare" | "Agriculture";
   description: string;
-  ctaLabel: string;
-  route: PublicRoute;
   imageUrl: string;
-  imageAlt: string;
+  raisedLabel: string;
+  goalLabel: string;
+  progressPct: number;
+}
+
+export interface TestimonialItem {
+  id: string;
+  quote: string;
+  author: string;
+  role: string;
 }

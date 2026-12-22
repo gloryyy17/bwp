@@ -8,8 +8,8 @@ afterEach(() => {
   window.history.pushState({}, "", "/");
 });
 
-describe("BWP Public Website", () => {
-  it("renders all key homepage sections and micro-giving calculator", async () => {
+describe("BWP Public Website (Figma Design)", () => {
+  it("renders all Figma homepage sections and interactive micro-giving tabs", async () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify([]), { status: 200 })
@@ -18,18 +18,23 @@ describe("BWP Public Website", () => {
     render(<PublicWebsite />);
 
     expect(screen.queryByRole("button", { name: "Admin Log In" })).toBeNull();
-    expect(screen.getByText("Together, We Build a Better Tomorrow.")).toBeTruthy();
-    expect(screen.getByText("Building Stronger Communities Through Collective Action.")).toBeTruthy();
-    expect(screen.getByText("Creating Change Across Multiple Areas.")).toBeTruthy();
+    expect(screen.getByText("Together, We Can Build a Better Tomorrow.")).toBeTruthy();
+    expect(screen.getByText("Creating Change Through Collective Action.")).toBeTruthy();
+    expect(screen.getByText("Our Six Development Sectors")).toBeTruthy();
     expect(screen.getAllByText("Education & Schools").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Monasteries & Vihar Support").length).toBeGreaterThan(0);
-    expect(screen.getByText("Small Contributions. Collective Change.")).toBeTruthy();
-    expect(screen.getByText("₹30")).toBeTruthy();
-    expect(screen.getByText("₹365")).toBeTruthy();
+    expect(screen.getAllByText("Art, Culture & Monasteries").length).toBeGreaterThan(0);
+    expect(screen.getByText("₹360")).toBeTruthy();
+    expect(screen.getByText("₹720")).toBeTruthy();
+    expect(screen.getByText("₹1,080")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "₹5 / day" }));
-    expect(screen.getByText("₹150")).toBeTruthy();
-    expect(screen.getByText("₹1,825")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Monthly" }));
+    expect(screen.getByText("₹30")).toBeTruthy();
+    expect(screen.getByText("₹60")).toBeTruthy();
+    expect(screen.getByText("₹90")).toBeTruthy();
+
+    expect(screen.getByText("Featured Social Projects")).toBeTruthy();
+    expect(screen.getByText("Stories from Donors & Partners")).toBeTruthy();
+    expect(screen.getByText("Be the Reason Someone's Tomorrow Is Better.")).toBeTruthy();
   });
 
   it("navigates across inner pages and displays live transparency data", async () => {
@@ -91,7 +96,7 @@ describe("BWP Public Website", () => {
       return new Response(JSON.stringify({}), { status: 200 });
     });
 
-    render(<PublicWebsite onAdminLoginClick={vi.fn()} />);
+    render(<PublicWebsite />);
 
     await waitFor(() =>
       expect(screen.getAllByText("Community Education & Nalanda Scholarship").length).toBeGreaterThan(0)
@@ -106,7 +111,7 @@ describe("BWP Public Website", () => {
     fireEvent.click(screen.getAllByRole("link", { name: "Gallery" })[0]);
     expect(screen.getByRole("button", { name: "Monasteries & Vihars" })).toBeTruthy();
 
-    fireEvent.click(screen.getAllByRole("link", { name: "DONATE NOW" })[0]);
+    fireEvent.click(screen.getAllByRole("link", { name: "Donate Now" })[0]);
     expect(screen.getByText("Transparent, Verified Community Giving.")).toBeTruthy();
   });
 });
