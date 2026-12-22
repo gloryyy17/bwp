@@ -4,7 +4,19 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_request_context, require_roles
@@ -18,6 +30,7 @@ from app.schemas.organization import (
     OrganizationDocumentRead,
     OrganizationListRead,
     OrganizationRead,
+    OrganizationRegisterRequest,
     OrganizationUpdateRequest,
 )
 from app.services.audit import RequestContext
@@ -27,11 +40,101 @@ from app.services.organization import (
     download_organization_document,
     get_organization_detail,
     list_organizations,
+    register_organization_with_account,
     update_organization,
     upload_organization_document,
 )
 
 router = APIRouter(prefix="/admin/organizations", tags=["Organizations"])
+public_router = APIRouter(prefix="/organizations", tags=["Organizations"])
+
+
+@public_router.post(
+    "/register",
+    response_model=OrganizationRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register an organization and owner account from the APK",
+)
+async def register_organization(
+    request: Request,
+    organization_name: str = Form(...),
+    email: str = Form(...),
+    phone: str = Form(...),
+    concerned_person: str = Form(...),
+    password: str = Form(...),
+    address: str = Form(...),
+    city: str | None = Form(default=None),
+    state: str | None = Form(default=None),
+    country: str = Form(default="India"),
+    pan_number: str | None = Form(default=None),
+    certificate: UploadFile | None = File(default=None),
+    logo: UploadFile | None = File(default=None),
+    pan_card: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    context: RequestContext = Depends(get_request_context),
+) -> OrganizationRead:
+    """Onboard an organization from multipart form data with hashed password & encrypted docs."""
+    try:
+        payload = OrganizationRegisterRequest.model_validate(
+            {
+                "organization_name": organization_name,
+                "email": email,
+                "phone": phone,
+                "concerned_person": concerned_person,
+                "password": password,
+                "address": address,
+                "city": city,
+                "state": state,
+                "country": country,
+                "pan_number": pan_number,
+            }
+        )
+    except ValidationError as exc:
+        invalid_fields = sorted(
+            {str(err.get("loc", ("field",))[-1]) for err in exc.errors()}
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Invalid registration fields: {', '.join(invalid_fields)}.",
+        ) from exc
+
+    max_bytes = settings.KYC_MAX_FILE_SIZE_BYTES
+    documents: list[tuple[OrganizationDocumentKind, bytes, str, str | None]] = []
+    file_entries: list[tuple[OrganizationDocumentKind, UploadFile | None]] = [
+        (OrganizationDocumentKind.CERTIFICATE, certificate),
+        (OrganizationDocumentKind.LOGO, logo),
+        (OrganizationDocumentKind.PAN_CARD, pan_card),
+    ]
+    for kind, upload in file_entries:
+        if upload is None:
+            continue
+        content = await upload.read(max_bytes + 1)
+        if not upload.filename and not content:
+            continue
+        if len(content) > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Uploaded document exceeds the configured size limit.",
+            )
+        content_type = (
+            (upload.content_type or "application/octet-stream").split(";")[0].strip().lower()
+        )
+        documents.append((kind, content, content_type, upload.filename))
+
+    storage: KYCObjectStorage | None = None
+    if documents:
+        storage_provider = request.app.dependency_overrides.get(get_kyc_storage, get_kyc_storage)
+        storage = storage_provider()
+
+    return register_organization_with_account(
+        db,
+        payload=payload,
+        documents=documents,
+        max_file_size_bytes=max_bytes,
+        storage=storage,
+        context=context,
+    )
 
 
 @router.get(

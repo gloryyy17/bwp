@@ -284,6 +284,8 @@ export interface OrganizationItem {
   phone: string;
   concerned_person: string;
   address: string;
+  city: string | null;
+  state: string | null;
   country: string;
   pan_number: string | null;
   status: OrganizationStatus;
@@ -299,6 +301,8 @@ export interface OrganizationCreatePayload {
   phone: string;
   concerned_person: string;
   address: string;
+  city?: string | null;
+  state?: string | null;
   country: string;
   pan_number?: string | null;
 }

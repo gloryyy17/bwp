@@ -13,6 +13,7 @@ interface OrganizationsPageProps {
 }
 
 const PAGE_SIZE = 50;
+const DOCUMENT_KINDS: OrganizationDocumentKind[] = ["CERTIFICATE", "LOGO", "PAN_CARD"];
 
 const KIND_LABELS: Record<OrganizationDocumentKind, string> = {
   CERTIFICATE: "Certificate of Organization",
@@ -27,6 +28,41 @@ function findDoc(
   return org.documents.find((d) => d.document_kind === kind);
 }
 
+function isPreviewableImage(doc: OrganizationDocumentItem | undefined, kind: OrganizationDocumentKind): boolean {
+  if (!doc) return false;
+  return kind === "LOGO" || doc.content_type.toLowerCase().startsWith("image/");
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 100 ? 0 : 1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function extensionForMime(contentType: string | undefined): string {
+  switch ((contentType ?? "").toLowerCase()) {
+    case "application/pdf":
+      return "pdf";
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    default:
+      return "bin";
+  }
+}
+
 export function OrganizationsPage({ session }: OrganizationsPageProps) {
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -38,27 +74,16 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // Registration form fields
-  const [showRegister, setShowRegister] = useState(true);
-  const [organizationName, setOrganizationName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [concernedPerson, setConcernedPerson] = useState("");
-  const [address, setAddress] = useState("");
-  const [country, setCountry] = useState("India");
-  const [panNumber, setPanNumber] = useState("");
-  const [certificateFile, setCertificateFile] = useState<File | null>(null);
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [panCardFile, setPanCardFile] = useState<File | null>(null);
-
-  // Selected organization edit state + authenticated logo preview
+  // Selected organization edit state + authenticated image previews
   const [editStatus, setEditStatus] = useState<OrganizationStatus>("ACTIVE");
   const [editPhone, setEditPhone] = useState("");
   const [editConcernedPerson, setEditConcernedPerson] = useState("");
   const [editAddress, setEditAddress] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editState, setEditState] = useState("");
   const [editCountry, setEditCountry] = useState("");
   const [editPanNumber, setEditPanNumber] = useState("");
-  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [docPreviews, setDocPreviews] = useState<Partial<Record<OrganizationDocumentKind, string>>>({});
 
   const selectedOrg = organizations.find((o) => o.id === selectedId) ?? null;
 
@@ -90,86 +115,68 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     setEditPhone(selectedOrg.phone);
     setEditConcernedPerson(selectedOrg.concerned_person);
     setEditAddress(selectedOrg.address);
+    setEditCity(selectedOrg.city ?? "");
+    setEditState(selectedOrg.state ?? "");
     setEditCountry(selectedOrg.country);
     setEditPanNumber(selectedOrg.pan_number ?? "");
   }, [selectedOrg]);
 
-  // Load authenticated logo blob preview when selected organization has a LOGO document
-  const selectedLogoDocId = selectedOrg ? findDoc(selectedOrg, "LOGO")?.id : undefined;
+  // Build a stable cache key for previewable image documents belonging to the selected org
+  const previewKey = selectedOrg
+    ? DOCUMENT_KINDS.map((kind) => {
+        const doc = findDoc(selectedOrg, kind);
+        return isPreviewableImage(doc, kind) && doc ? `${kind}:${doc.id}:${doc.updated_at}` : "";
+      })
+        .filter(Boolean)
+        .join("|")
+    : "";
+
+  // Load authenticated blob previews for LOGO and image PAN_CARD / CERTIFICATE with cleanup
   useEffect(() => {
     let active = true;
-    let createdUrl: string | null = null;
-    setLogoPreviewUrl(null);
+    const createdUrls: string[] = [];
+    setDocPreviews({});
 
-    if (!selectedOrg || !selectedLogoDocId) {
+    if (!selectedOrg || !previewKey) {
       return undefined;
     }
 
-    apiClient
-      .downloadOrganizationDocument(session.accessToken, selectedOrg.id, "LOGO")
-      .then((blob) => {
-        if (!active) return;
-        createdUrl = URL.createObjectURL(blob);
-        setLogoPreviewUrl(createdUrl);
+    const targets = DOCUMENT_KINDS.filter((kind) => isPreviewableImage(findDoc(selectedOrg, kind), kind));
+
+    Promise.all(
+      targets.map(async (kind) => {
+        try {
+          const blob = await apiClient.downloadOrganizationDocument(
+            session.accessToken,
+            selectedOrg.id,
+            kind
+          );
+          if (!active) return null;
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          return [kind, url] as const;
+        } catch {
+          return null;
+        }
       })
-      .catch(() => {
-        if (active) setLogoPreviewUrl(null);
-      });
+    ).then((entries) => {
+      if (!active) return;
+      const next: Partial<Record<OrganizationDocumentKind, string>> = {};
+      for (const entry of entries) {
+        if (entry) {
+          next[entry[0]] = entry[1];
+        }
+      }
+      setDocPreviews(next);
+    });
 
     return () => {
       active = false;
-      if (createdUrl) {
-        URL.revokeObjectURL(createdUrl);
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
       }
     };
-  }, [session.accessToken, selectedOrg?.id, selectedLogoDocId]);
-
-  async function handleRegisterOrganization(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setStatusMessage(null);
-    setBusy(true);
-    try {
-      const created = await apiClient.createOrganization(session.accessToken, {
-        organization_name: organizationName.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        concerned_person: concernedPerson.trim(),
-        address: address.trim(),
-        country: country.trim(),
-        pan_number: panNumber.trim() || null,
-      });
-
-      const uploads: Array<[OrganizationDocumentKind, File | null]> = [
-        ["CERTIFICATE", certificateFile],
-        ["LOGO", logoFile],
-        ["PAN_CARD", panCardFile],
-      ];
-      for (const [kind, file] of uploads) {
-        if (file) {
-          await apiClient.uploadOrganizationDocument(session.accessToken, created.id, kind, file);
-        }
-      }
-
-      setOrganizationName("");
-      setEmail("");
-      setPhone("");
-      setConcernedPerson("");
-      setAddress("");
-      setCountry("India");
-      setPanNumber("");
-      setCertificateFile(null);
-      setLogoFile(null);
-      setPanCardFile(null);
-      setSelectedId(created.id);
-      setStatusMessage(`Registered organization "${created.organization_name}".`);
-      await loadOrganizations();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to register organization");
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [session.accessToken, selectedOrg?.id, previewKey]);
 
   async function handleUpdateSelected(e: FormEvent) {
     e.preventDefault();
@@ -182,6 +189,8 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         phone: editPhone.trim(),
         concerned_person: editConcernedPerson.trim(),
         address: editAddress.trim(),
+        city: editCity.trim() || null,
+        state: editState.trim() || null,
         country: editCountry.trim(),
         pan_number: editPanNumber.trim() || null,
         status: editStatus,
@@ -200,6 +209,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     kind: OrganizationDocumentKind
   ) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file || !selectedOrg) return;
     setError(null);
     setStatusMessage(null);
@@ -229,8 +239,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
       link.href = url;
       link.target = "_blank";
       const doc = findDoc(selectedOrg, kind);
-      const ext = doc?.content_type === "application/pdf" ? "pdf" : "png";
-      link.download = `${selectedOrg.organization_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${kind.toLowerCase()}.${ext}`;
+      const ext = extensionForMime(doc?.content_type);
+      const fallbackName = `${selectedOrg.organization_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${kind.toLowerCase()}.${ext}`;
+      link.download = doc?.original_filename || fallbackName;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -246,17 +257,13 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         <div>
           <h1 style={{ marginBottom: 4 }}>Registered Organizations</h1>
           <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-muted)" }}>
-            Register welfare partner organizations and manage certificates, logos, and PAN card
-            details.
+            Review and manage organizations registered from the APK, along with their encrypted
+            certificates, logos, and PAN card documents.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn secondary"
-          onClick={() => setShowRegister((prev) => !prev)}
-        >
-          {showRegister ? "Hide Registration Form" : "+ Register Organization"}
-        </button>
+        <div className="badge" aria-label="Total registered organizations">
+          {total} Registered
+        </div>
       </div>
 
       {error && (
@@ -270,132 +277,13 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         </div>
       )}
 
-      {showRegister && (
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Register New Organization</h3>
-          <form onSubmit={(e) => void handleRegisterOrganization(e)}>
-            <div className="row">
-              <div className="col">
-                <label htmlFor="org-name">Organization Name *</label>
-                <input
-                  id="org-name"
-                  required
-                  value={organizationName}
-                  onChange={(e) => setOrganizationName(e.target.value)}
-                  placeholder="e.g. Sangha Seva Trust"
-                />
-              </div>
-              <div className="col">
-                <label htmlFor="org-email">Email *</label>
-                <input
-                  id="org-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="contact@organization.org"
-                />
-              </div>
-              <div className="col">
-                <label htmlFor="org-phone">Phone No *</label>
-                <input
-                  id="org-phone"
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+919876543210"
-                />
-              </div>
-            </div>
-
-            <div className="row">
-              <div className="col">
-                <label htmlFor="org-person">Concerned Person *</label>
-                <input
-                  id="org-person"
-                  required
-                  value={concernedPerson}
-                  onChange={(e) => setConcernedPerson(e.target.value)}
-                  placeholder="Authorized contact name"
-                />
-              </div>
-              <div className="col">
-                <label htmlFor="org-country">Country *</label>
-                <input
-                  id="org-country"
-                  required
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                />
-              </div>
-              <div className="col">
-                <label htmlFor="org-pan">PAN Card Number</label>
-                <input
-                  id="org-pan"
-                  value={panNumber}
-                  onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                  placeholder="ABCDE1234F"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="org-address">Address of Organization *</label>
-              <textarea
-                id="org-address"
-                required
-                rows={2}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="Full registered address, city, state, postal code"
-              />
-            </div>
-
-            <div className="row">
-              <div className="col">
-                <label htmlFor="org-cert-file">Upload Certificate of Organization (PDF/JPG/PNG)</label>
-                <input
-                  id="org-cert-file"
-                  type="file"
-                  accept=".pdf,application/pdf,image/jpeg,image/png"
-                  onChange={(e) => setCertificateFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              <div className="col">
-                <label htmlFor="org-logo-file">Upload Organization Logo (PNG/JPG)</label>
-                <input
-                  id="org-logo-file"
-                  type="file"
-                  accept="image/jpeg,image/png"
-                  onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              <div className="col">
-                <label htmlFor="org-pan-file">Upload PAN Card Detail (PDF/JPG/PNG)</label>
-                <input
-                  id="org-pan-file"
-                  type="file"
-                  accept=".pdf,application/pdf,image/jpeg,image/png"
-                  onChange={(e) => setPanCardFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-            </div>
-
-            <button className="btn" type="submit" disabled={busy}>
-              {busy ? "Saving..." : "Register Organization"}
-            </button>
-          </form>
-        </div>
-      )}
-
       <div className="card">
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
-          <div className="col" style={{ maxWidth: 360 }}>
+          <div className="col" style={{ maxWidth: 420 }}>
             <label htmlFor="org-search">Search Registered Organizations</label>
             <input
               id="org-search"
-              placeholder="Search name, email, person, country, PAN..."
+              placeholder="Search name, email, person, city, state, country, PAN..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -404,13 +292,12 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
               style={{ marginBottom: 0 }}
             />
           </div>
-          <div className="badge">{total} Registered</div>
         </div>
 
         {loading && organizations.length === 0 ? (
           <p>Loading organizations...</p>
         ) : organizations.length === 0 ? (
-          <p>No organizations registered yet. Use the form above to register an organization.</p>
+          <p>No organizations have registered from the APK yet.</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -420,10 +307,11 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                   <th>Email</th>
                   <th>Phone No</th>
                   <th>Concerned Person</th>
-                  <th>Country</th>
-                  <th>PAN Card</th>
+                  <th>Location</th>
+                  <th>PAN Number</th>
                   <th>Documents</th>
                   <th>Status</th>
+                  <th>Registered At</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -432,6 +320,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                   const hasCert = Boolean(findDoc(org, "CERTIFICATE"));
                   const hasLogo = Boolean(findDoc(org, "LOGO"));
                   const hasPan = Boolean(findDoc(org, "PAN_CARD"));
+                  const location = [org.city, org.state, org.country].filter(Boolean).join(", ");
                   return (
                     <tr key={org.id}>
                       <td>
@@ -440,9 +329,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                       <td>{org.email}</td>
                       <td>{org.phone}</td>
                       <td>{org.concerned_person}</td>
-                      <td>{org.country}</td>
+                      <td>{location}</td>
                       <td>{org.pan_number || "—"}</td>
-                      <td>
+                      <td style={{ whiteSpace: "nowrap" }}>
                         <span className="badge" style={{ marginRight: 4 }}>
                           {hasCert ? "Cert ✓" : "Cert —"}
                         </span>
@@ -454,6 +343,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                       <td>
                         <span className="badge">{org.status}</span>
                       </td>
+                      <td style={{ whiteSpace: "nowrap" }}>{formatTimestamp(org.created_at)}</td>
                       <td>
                         <button
                           type="button"
@@ -502,31 +392,88 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         <div className="card">
           <div className="overview-chart-header">
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              {logoPreviewUrl && (
+              {docPreviews.LOGO && (
                 <img
-                  src={logoPreviewUrl}
+                  src={docPreviews.LOGO}
                   alt={`${selectedOrg.organization_name} logo`}
-                  style={{
-                    width: 64,
-                    height: 64,
-                    objectFit: "contain",
-                    borderRadius: 12,
-                    border: "1px solid #93c5fd",
-                    background: "#ffffff",
-                    padding: 4,
-                  }}
+                  className="org-logo-thumb"
                 />
               )}
               <div>
                 <h3 style={{ margin: 0 }}>{selectedOrg.organization_name}</h3>
                 <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                  {selectedOrg.email} • {selectedOrg.country}
+                  {selectedOrg.email} •{" "}
+                  {[selectedOrg.city, selectedOrg.state, selectedOrg.country]
+                    .filter(Boolean)
+                    .join(", ")}
                 </div>
               </div>
             </div>
             <span className="badge">{selectedOrg.status}</span>
           </div>
 
+          <div className="org-meta-grid" aria-label="Submitted organization details">
+            <div className="org-meta-item">
+              <div className="org-meta-label">Organization Name</div>
+              <div className="org-meta-value">{selectedOrg.organization_name}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Email</div>
+              <div className="org-meta-value">{selectedOrg.email}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Phone Number</div>
+              <div className="org-meta-value">{selectedOrg.phone}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Concerned Person</div>
+              <div className="org-meta-value">{selectedOrg.concerned_person}</div>
+            </div>
+            <div className="org-meta-item org-meta-wide">
+              <div className="org-meta-label">Address</div>
+              <div className="org-meta-value">{selectedOrg.address}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">City</div>
+              <div className="org-meta-value">{selectedOrg.city || "—"}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">State</div>
+              <div className="org-meta-value">{selectedOrg.state || "—"}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Country</div>
+              <div className="org-meta-value">{selectedOrg.country}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">PAN Number</div>
+              <div className="org-meta-value">{selectedOrg.pan_number || "—"}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Status</div>
+              <div className="org-meta-value">{selectedOrg.status}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Owner User ID</div>
+              <div className="org-meta-value org-mono">{selectedOrg.owner_user_id || "—"}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Created By User ID</div>
+              <div className="org-meta-value org-mono">{selectedOrg.created_by_user_id}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Created At</div>
+              <div className="org-meta-value">{formatTimestamp(selectedOrg.created_at)}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Updated At</div>
+              <div className="org-meta-value">{formatTimestamp(selectedOrg.updated_at)}</div>
+            </div>
+          </div>
+
+          <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "18px 0" }} />
+
+          <h4 style={{ marginTop: 0 }}>Edit Organization Details</h4>
           <form onSubmit={(e) => void handleUpdateSelected(e)}>
             <div className="row">
               <div className="col">
@@ -548,23 +495,39 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                 />
               </div>
               <div className="col">
-                <label htmlFor="edit-org-country">Country</label>
+                <label htmlFor="edit-org-pan">PAN Card Number</label>
                 <input
-                  id="edit-org-country"
-                  value={editCountry}
-                  onChange={(e) => setEditCountry(e.target.value)}
-                  required
+                  id="edit-org-pan"
+                  value={editPanNumber}
+                  onChange={(e) => setEditPanNumber(e.target.value.toUpperCase())}
                 />
               </div>
             </div>
 
             <div className="row">
               <div className="col">
-                <label htmlFor="edit-org-pan">PAN Card Number</label>
+                <label htmlFor="edit-org-city">City</label>
                 <input
-                  id="edit-org-pan"
-                  value={editPanNumber}
-                  onChange={(e) => setEditPanNumber(e.target.value.toUpperCase())}
+                  id="edit-org-city"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                />
+              </div>
+              <div className="col">
+                <label htmlFor="edit-org-state">State</label>
+                <input
+                  id="edit-org-state"
+                  value={editState}
+                  onChange={(e) => setEditState(e.target.value)}
+                />
+              </div>
+              <div className="col">
+                <label htmlFor="edit-org-country">Country</label>
+                <input
+                  id="edit-org-country"
+                  value={editCountry}
+                  onChange={(e) => setEditCountry(e.target.value)}
+                  required
                 />
               </div>
               <div className="col">
@@ -600,16 +563,55 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
 
           <h4 style={{ marginTop: 0 }}>Uploaded Organization Documents &amp; Logo</h4>
           <div className="row">
-            {(["CERTIFICATE", "LOGO", "PAN_CARD"] as OrganizationDocumentKind[]).map((kind) => {
+            {DOCUMENT_KINDS.map((kind) => {
               const doc = findDoc(selectedOrg, kind);
+              const previewUrl = docPreviews[kind];
               return (
-                <div key={kind} className="col card" style={{ marginBottom: 0 }}>
-                  <strong>{KIND_LABELS[kind]}</strong>
-                  <div style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "6px 0 10px" }}>
-                    {doc
-                      ? `${doc.original_filename || kind} (${doc.content_type}, ${Math.max(1, Math.round(doc.size_bytes / 1024))} KB)`
-                      : "Not uploaded yet"}
+                <div key={kind} className="col card org-doc-card">
+                  <div className="org-doc-header">
+                    <strong>{KIND_LABELS[kind]}</strong>
+                    <span className={`badge ${doc ? "org-doc-badge-ok" : "org-doc-badge-missing"}`}>
+                      {doc ? "Uploaded" : "Missing"}
+                    </span>
                   </div>
+
+                  {previewUrl && (
+                    <img
+                      src={previewUrl}
+                      alt={`${selectedOrg.organization_name} ${KIND_LABELS[kind]} preview`}
+                      className="org-doc-preview"
+                    />
+                  )}
+
+                  {doc ? (
+                    <dl className="org-doc-meta">
+                      <div>
+                        <dt>Filename</dt>
+                        <dd>{doc.original_filename || `${kind.toLowerCase()}.${extensionForMime(doc.content_type)}`}</dd>
+                      </div>
+                      <div>
+                        <dt>MIME Type</dt>
+                        <dd>{doc.content_type}</dd>
+                      </div>
+                      <div>
+                        <dt>Size</dt>
+                        <dd>{formatFileSize(doc.size_bytes)}</dd>
+                      </div>
+                      <div>
+                        <dt>Uploaded</dt>
+                        <dd>{formatTimestamp(doc.created_at)}</dd>
+                      </div>
+                      <div>
+                        <dt>Updated</dt>
+                        <dd>{formatTimestamp(doc.updated_at)}</dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <div style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "8px 0 12px" }}>
+                      Not uploaded yet
+                    </div>
+                  )}
+
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     {doc && (
                       <button

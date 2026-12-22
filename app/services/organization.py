@@ -8,17 +8,21 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_password
+from app.models.access import Role, UserRole
 from app.models.organization import Organization, OrganizationDocument, OrganizationDocumentKind
 from app.models.user import User
+from app.schemas.auth import RoleName
 from app.schemas.organization import (
     OrganizationCreateRequest,
     OrganizationDocumentRead,
     OrganizationListRead,
     OrganizationRead,
+    OrganizationRegisterRequest,
     OrganizationUpdateRequest,
 )
 from app.services.audit import RequestContext, record_audit_event
-from app.services.kyc_storage import KYCObjectStorage, KYCStorageError
+from app.services.kyc_storage import KYCObjectStorage, KYCStorageError, validate_document
 
 
 def _to_org_read(
@@ -33,6 +37,8 @@ def _to_org_read(
         phone=org.phone,
         concerned_person=org.concerned_person,
         address=org.address,
+        city=org.city,
+        state=org.state,
         country=org.country,
         pan_number=org.pan_number,
         status=org.status,
@@ -80,6 +86,8 @@ def list_organizations(
             func.lower(Organization.organization_name).like(pattern),
             func.lower(Organization.email).like(pattern),
             func.lower(Organization.concerned_person).like(pattern),
+            func.lower(func.coalesce(Organization.city, "")).like(pattern),
+            func.lower(func.coalesce(Organization.state, "")).like(pattern),
             func.lower(Organization.country).like(pattern),
             func.lower(func.coalesce(Organization.pan_number, "")).like(pattern),
         )
@@ -129,6 +137,8 @@ def create_organization(
         phone=payload.phone,
         concerned_person=payload.concerned_person,
         address=payload.address,
+        city=payload.city,
+        state=payload.state,
         country=payload.country,
         pan_number=payload.pan_number,
         created_by_user_id=actor.id,
@@ -145,6 +155,8 @@ def create_organization(
         new_values={
             "organization_name": org.organization_name,
             "email": org.email,
+            "city": org.city,
+            "state": org.state,
             "country": org.country,
             "status": org.status.value,
         },
@@ -153,6 +165,189 @@ def create_organization(
     db.commit()
     db.refresh(org)
     return _to_org_read(org, [])
+
+
+def register_organization_with_account(
+    db: Session,
+    *,
+    payload: OrganizationRegisterRequest,
+    documents: list[tuple[OrganizationDocumentKind, bytes, str, str | None]],
+    max_file_size_bytes: int,
+    storage: KYCObjectStorage | None,
+    context: RequestContext,
+) -> OrganizationRead:
+    """Register an organization owner account, org profile, and optional encrypted documents."""
+    if db.scalar(select(Organization.id).where(Organization.email == payload.email)) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An organization with this email is already registered.",
+        )
+    if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+    if db.scalar(select(User.id).where(User.phone == payload.phone)) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this phone number already exists.",
+        )
+
+    # Pre-validate attachments before creating any user or organization rows.
+    validated_docs: list[tuple[OrganizationDocumentKind, bytes, str, str | None]] = []
+    for doc_kind, data, content_type, original_filename in documents:
+        try:
+            normalized_type = validate_document(data, content_type, max_file_size_bytes)
+            if doc_kind == OrganizationDocumentKind.LOGO and normalized_type not in {
+                "image/jpeg",
+                "image/png",
+            }:
+                raise ValueError("Only image/jpeg, image/png files are accepted.")
+        except OverflowError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=str(exc),
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail=str(exc),
+            ) from exc
+        validated_docs.append((doc_kind, data, normalized_type, original_filename))
+
+    if validated_docs and storage is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Secure document storage is not configured.",
+        )
+
+    uploaded_keys: list[str] = []
+    stored_docs: list[OrganizationDocument] = []
+    try:
+        user = User(
+            full_name=payload.concerned_person,
+            email=payload.email,
+            phone=payload.phone,
+            password_hash=hash_password(payload.password),
+        )
+        db.add(user)
+        db.flush()
+
+        role = db.scalar(select(Role).where(Role.name == RoleName.ORGANIZATION.value))
+        if role is None:
+            role = Role(
+                name=RoleName.ORGANIZATION.value,
+                description=f"{RoleName.ORGANIZATION.value} platform role",
+            )
+            db.add(role)
+            db.flush()
+        db.add(UserRole(user_id=user.id, role_id=role.id))
+
+        org = Organization(
+            owner_user_id=user.id,
+            organization_name=payload.organization_name,
+            email=payload.email,
+            phone=payload.phone,
+            concerned_person=payload.concerned_person,
+            address=payload.address,
+            city=payload.city,
+            state=payload.state,
+            country=payload.country,
+            pan_number=payload.pan_number,
+            created_by_user_id=user.id,
+        )
+        db.add(org)
+        db.flush()
+
+        record_audit_event(
+            db,
+            actor_user_id=user.id,
+            entity_type="user",
+            entity_id=user.id,
+            action="USER_REGISTERED",
+            new_values={"email": user.email, "roles": [RoleName.ORGANIZATION.value]},
+            context=context,
+        )
+        record_audit_event(
+            db,
+            actor_user_id=user.id,
+            entity_type="organization",
+            entity_id=org.id,
+            action="ORGANIZATION_REGISTERED",
+            new_values={
+                "organization_name": org.organization_name,
+                "email": org.email,
+                "city": org.city,
+                "state": org.state,
+                "country": org.country,
+                "status": org.status.value,
+                "owner_user_id": str(user.id),
+            },
+            context=context,
+        )
+
+        if storage is not None:
+            for doc_kind, data, normalized_type, original_filename in validated_docs:
+                try:
+                    stored = storage.store_organization_document(
+                        organization_id=org.id,
+                        document_id=uuid.uuid4(),
+                        document_kind=doc_kind,
+                        uploaded_by_user_id=user.id,
+                        data=data,
+                        content_type=normalized_type,
+                        original_filename=original_filename,
+                    )
+                except OverflowError as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=str(exc),
+                    ) from exc
+                except ValueError as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                        detail=str(exc),
+                    ) from exc
+                except KYCStorageError as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Encrypted document storage is unavailable right now.",
+                    ) from exc
+                uploaded_keys.append(stored.object_key)
+                db.add(stored)
+                db.flush()
+                stored_docs.append(stored)
+                record_audit_event(
+                    db,
+                    actor_user_id=user.id,
+                    entity_type="organization_document",
+                    entity_id=stored.id,
+                    action="ORGANIZATION_DOCUMENT_UPLOADED",
+                    new_values={
+                        "organization_id": str(org.id),
+                        "document_kind": doc_kind.value,
+                        "content_type": stored.content_type,
+                        "size_bytes": stored.size_bytes,
+                    },
+                    context=context,
+                )
+
+        db.commit()
+        db.refresh(org)
+        for doc in stored_docs:
+            db.refresh(doc)
+    except Exception:
+        db.rollback()
+        if storage is not None:
+            for key in uploaded_keys:
+                try:
+                    storage.delete(key)
+                except KYCStorageError:
+                    pass
+        raise
+
+    stored_docs.sort(key=lambda doc: doc.document_kind.value)
+    return _to_org_read(org, stored_docs)
 
 
 def update_organization(
@@ -187,11 +382,14 @@ def update_organization(
     old_values = {
         "organization_name": org.organization_name,
         "email": org.email,
+        "city": org.city,
+        "state": org.state,
+        "country": org.country,
         "status": org.status.value,
     }
     updates = payload.model_dump(exclude_unset=True)
     for field, value in updates.items():
-        if value is not None or field == "pan_number":
+        if value is not None or field in {"pan_number", "city", "state"}:
             setattr(org, field, value)
 
     record_audit_event(
@@ -204,6 +402,9 @@ def update_organization(
         new_values={
             "organization_name": org.organization_name,
             "email": org.email,
+            "city": org.city,
+            "state": org.state,
+            "country": org.country,
             "status": org.status.value,
         },
         context=context,

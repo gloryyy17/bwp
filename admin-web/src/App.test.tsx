@@ -532,40 +532,63 @@ describe("Donations & Contributions view and logout", () => {
   });
 });
 
-describe("Organizations registration and directory view", () => {
-  it("lists registered organizations and submits a new organization with details", async () => {
-    const createdPayload = {
-      id: "org-2",
-      owner_user_id: null,
-      organization_name: "Bodhi Care Foundation",
-      email: "care@bodhi.org",
-      phone: "+919811112222",
-      concerned_person: "Ananda Deshmukh",
-      address: "12 Vihara Road, Nagpur",
-      country: "India",
-      pan_number: "ABCDE1234F",
-      status: "ACTIVE",
-      created_by_user_id: "admin-1",
-      created_at: "2026-12-22T10:00:00Z",
-      updated_at: "2026-12-22T10:00:00Z",
-      documents: [],
-    };
+describe("Organizations directory and review view", () => {
+  it("hides registration form, shows APK fields and count, and previews image docs with URL cleanup", async () => {
+    const createObjectUrlSpy = vi.fn(() => "blob:mock-preview-url");
+    const revokeObjectUrlSpy = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectUrlSpy, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrlSpy, configurable: true });
+
+    let capturedPatchBody: Record<string, unknown> | null = null;
     const orgsState = [
       {
         id: "org-1",
-        owner_user_id: null,
+        owner_user_id: "owner-1",
         organization_name: "Sangha Seva Trust",
         email: "trust@sangha.org",
         phone: "+919800001111",
         concerned_person: "Rahul Kamble",
-        address: "101 Dhamma Marg, Pune",
+        address: "101 Dhamma Marg",
+        city: "Pune",
+        state: "Maharashtra",
         country: "India",
         pan_number: "AABCS1429B",
         status: "ACTIVE",
-        created_by_user_id: "admin-1",
+        created_by_user_id: "owner-1",
         created_at: "2026-12-21T10:00:00Z",
-        updated_at: "2026-12-21T10:00:00Z",
-        documents: [],
+        updated_at: "2026-12-21T11:00:00Z",
+        documents: [
+          {
+            id: "doc-cert",
+            organization_id: "org-1",
+            document_kind: "CERTIFICATE",
+            content_type: "application/pdf",
+            size_bytes: 2048,
+            original_filename: "sangha-cert.pdf",
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
+          },
+          {
+            id: "doc-logo",
+            organization_id: "org-1",
+            document_kind: "LOGO",
+            content_type: "image/png",
+            size_bytes: 4096,
+            original_filename: "sangha-logo.png",
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
+          },
+          {
+            id: "doc-pan",
+            organization_id: "org-1",
+            document_kind: "PAN_CARD",
+            content_type: "image/jpeg",
+            size_bytes: 3072,
+            original_filename: "sangha-pan.jpg",
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
+          },
+        ],
       },
     ];
 
@@ -593,15 +616,93 @@ describe("Organizations registration and directory view", () => {
           { status: 200 }
         );
       }
+      if (url.includes("/documents/LOGO") || url.includes("/documents/PAN_CARD")) {
+        return new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      }
       if (url.includes("/admin/organizations") && method === "GET") {
         return new Response(
           JSON.stringify({ items: orgsState, total: orgsState.length }),
           { status: 200 }
         );
       }
-      if (url.endsWith("/admin/organizations") && method === "POST") {
-        orgsState.unshift(createdPayload);
-        return new Response(JSON.stringify(createdPayload), { status: 201 });
+      if (url.endsWith("/admin/organizations/org-1") && method === "PATCH") {
+        capturedPatchBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        orgsState[0] = { ...orgsState[0], ...(capturedPatchBody as object) };
+        return new Response(JSON.stringify(orgsState[0]), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Admin Log In" })[0]);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "admin@example.org" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "pass123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => screen.getByRole("button", { name: "Organizations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Organizations" }));
+
+    await waitFor(() => screen.getAllByText("Sangha Seva Trust")[0]);
+    expect(screen.queryByText("Register New Organization")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Register Organization/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Hide Registration Form/i })).toBeNull();
+    expect(screen.getByText("1 Registered")).toBeTruthy();
+
+    expect(screen.getAllByText("AABCS1429B").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("101 Dhamma Marg").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Pune").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Maharashtra").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("India").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("owner-1").length).toBeGreaterThan(0);
+    expect(screen.getByText("sangha-cert.pdf")).toBeTruthy();
+    expect(screen.getByText("application/pdf")).toBeTruthy();
+    expect(screen.getByText("sangha-logo.png")).toBeTruthy();
+    expect(screen.getByText("sangha-pan.jpg")).toBeTruthy();
+    await waitFor(() => expect(createObjectUrlSpy).toHaveBeenCalledTimes(2));
+
+    // Moderation edit controls remain available
+    fireEvent.change(screen.getByLabelText("City"), { target: { value: "Nagpur" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Organization Details" }));
+    await waitFor(() => screen.getByText(/Updated details for "Sangha Seva Trust"/i));
+    expect(capturedPatchBody).toMatchObject({ city: "Nagpur" });
+
+    unmount();
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:mock-preview-url");
+  });
+
+  it("shows APK empty-state message when no organizations exist", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "admin-jwt",
+            refresh_token: "refresh-token-org",
+            expires_in_seconds: 1800,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "admin-1",
+            email: "admin@example.org",
+            full_name: "Synthetic Admin",
+            roles: ["SUPER_ADMIN"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/admin/organizations")) {
+        return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -619,30 +720,10 @@ describe("Organizations registration and directory view", () => {
     await waitFor(() => screen.getByRole("button", { name: "Organizations" }));
     fireEvent.click(screen.getByRole("button", { name: "Organizations" }));
 
-    await waitFor(() => screen.getAllByText("Sangha Seva Trust")[0]);
-    expect(screen.getByText("AABCS1429B")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Organization Name *"), {
-      target: { value: "Bodhi Care Foundation" },
-    });
-    fireEvent.change(screen.getByLabelText("Email *"), {
-      target: { value: "care@bodhi.org" },
-    });
-    fireEvent.change(screen.getByLabelText("Phone No *"), {
-      target: { value: "+919811112222" },
-    });
-    fireEvent.change(screen.getByLabelText("Concerned Person *"), {
-      target: { value: "Ananda Deshmukh" },
-    });
-    fireEvent.change(screen.getByLabelText("Address of Organization *"), {
-      target: { value: "12 Vihara Road, Nagpur" },
-    });
-    fireEvent.change(screen.getAllByLabelText("PAN Card Number")[0], {
-      target: { value: "abcde1234f" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Register Organization" }));
-
-    await waitFor(() => screen.getByText(/Registered organization "Bodhi Care Foundation"/i));
-    expect(screen.getAllByText("ABCDE1234F").length).toBeGreaterThan(0);
+    await waitFor(() =>
+      screen.getByText("No organizations have registered from the APK yet.")
+    );
+    expect(screen.getByText("0 Registered")).toBeTruthy();
+    expect(screen.queryByText("Register New Organization")).toBeNull();
   });
 });
