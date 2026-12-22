@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { apiClient } from "../api/client";
 import type {
   AuthSession,
@@ -15,18 +15,10 @@ interface OrganizationsPageProps {
 const PAGE_SIZE = 50;
 const DOCUMENT_KINDS: OrganizationDocumentKind[] = ["CERTIFICATE", "LOGO", "PAN_CARD"];
 
-const DOCUMENT_KINDS: OrganizationDocumentKind[] = ["CERTIFICATE", "LOGO", "PAN_CARD"];
-
 const KIND_LABELS: Record<OrganizationDocumentKind, string> = {
   CERTIFICATE: "Certificate of Organization",
   LOGO: "Organization Logo",
   PAN_CARD: "PAN Card Detail",
-};
-
-const CONTENT_TYPE_EXTENSIONS: Record<string, string> = {
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
 };
 
 function findDoc(
@@ -180,8 +172,10 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
 
     return () => {
       active = false;
-      for (const url of createdUrls) {
-        URL.revokeObjectURL(url);
+      if (typeof URL.revokeObjectURL === "function") {
+        for (const url of createdUrls) {
+          URL.revokeObjectURL(url);
+        }
       }
     };
   }, [session.accessToken, selectedOrg?.id, previewKey]);

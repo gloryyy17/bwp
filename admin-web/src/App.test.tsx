@@ -712,7 +712,7 @@ describe("Organizations directory and review view", () => {
       return new Response(JSON.stringify({}), { status: 200 });
     });
 
-    const rendered = render(<App />);
+    render(<App />);
     fireEvent.click(screen.getAllByRole("button", { name: "Admin Log In" })[0]);
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "admin@example.org" },
