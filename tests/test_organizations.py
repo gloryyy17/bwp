@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.kyc import get_kyc_storage
 from app.core.config import get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, hash_password, verify_password
 from app.main import app
 from app.models.access import Role, UserRole
 from app.models.audit import AuditEvent
+from app.models.organization import Organization
 from app.models.user import AccountStatus, KYCStatus, User
 from app.services.kyc_storage import KYCObjectStorage
 from tests.test_kyc_storage import _MemorySupabaseTransport
@@ -94,6 +95,8 @@ def test_organization_registration_documents_and_rbac(
                 "phone": "+919800001111",
                 "concerned_person": "Rahul Kamble",
                 "address": "101 Dhamma Marg, Pune, Maharashtra",
+                "city": "Pune",
+                "state": "Maharashtra",
                 "country": "India",
                 "pan_number": "aabcs1429b",
             },
@@ -102,6 +105,8 @@ def test_organization_registration_documents_and_rbac(
         org = create_resp.json()
         org_id = org["id"]
         assert org["email"] == "trust@sangha.org"
+        assert org["city"] == "Pune"
+        assert org["state"] == "Maharashtra"
         assert org["pan_number"] == "AABCS1429B"
 
         # Duplicate email returns 409
@@ -159,15 +164,38 @@ def test_organization_registration_documents_and_rbac(
         )
 
         # List with search returns full details + all 3 document metadata entries
-        list_resp = api_client.get(
-            "/api/v1/admin/organizations?search=Sangha",
+        for term in ("Sangha", "pune", "maharashtra"):
+            list_resp = api_client.get(
+                f"/api/v1/admin/organizations?search={term}",
+                headers=admin_headers,
+            )
+            assert list_resp.status_code == 200
+            list_data = list_resp.json()
+            assert list_data["total"] == 1
+        item = list_data["items"][0]
+        assert item["city"] == "Pune"
+        assert item["state"] == "Maharashtra"
+        docs_by_kind = {d["document_kind"]: d for d in item["documents"]}
+        assert set(docs_by_kind) == {"CERTIFICATE", "LOGO", "PAN_CARD"}
+        assert docs_by_kind["CERTIFICATE"]["original_filename"] == "cert.pdf"
+        assert docs_by_kind["CERTIFICATE"]["content_type"] == "application/pdf"
+        assert docs_by_kind["CERTIFICATE"]["size_bytes"] == len(cert_bytes)
+        assert docs_by_kind["LOGO"]["original_filename"] == "logo.png"
+        assert docs_by_kind["LOGO"]["content_type"] == "image/png"
+        assert docs_by_kind["PAN_CARD"]["original_filename"] == "pan.jpg"
+        assert docs_by_kind["PAN_CARD"]["content_type"] == "image/jpeg"
+        for doc_meta in docs_by_kind.values():
+            assert doc_meta["created_at"]
+            assert doc_meta["updated_at"]
+
+        # Update city & state via PATCH
+        patch_resp = api_client.patch(
+            f"/api/v1/admin/organizations/{org_id}",
             headers=admin_headers,
+            json={"city": "Mumbai", "state": "Maharashtra"},
         )
-        assert list_resp.status_code == 200
-        list_data = list_resp.json()
-        assert list_data["total"] == 1
-        kinds = {d["document_kind"] for d in list_data["items"][0]["documents"]}
-        assert kinds == {"CERTIFICATE", "LOGO", "PAN_CARD"}
+        assert patch_resp.status_code == 200
+        assert patch_resp.json()["city"] == "Mumbai"
 
         # Download decrypted documents back verbatim
         for kind, expected_bytes in [
@@ -192,6 +220,189 @@ def test_organization_registration_documents_and_rbac(
         assert "ORGANIZATION_CREATED" in actions
         assert "ORGANIZATION_DOCUMENT_UPLOADED" in actions
         assert "ORGANIZATION_DOCUMENT_ACCESSED" in actions
+    finally:
+        app.dependency_overrides.pop(get_kyc_storage, None)
+        storage.close()
+
+
+def test_apk_organization_self_registration_and_admin_visibility(
+    api_client: TestClient,
+    db_session: Session,
+) -> None:
+    """APK registers an organization with hashed password & encrypted docs visible to Admin."""
+    admin = _seed_user(db_session, email="apk-admin@bwp.org", role_name="ADMIN")
+    donor = _seed_user(db_session, email="apk-donor@bwp.org", role_name="DONOR")
+
+    settings = get_settings()
+    admin_token = create_access_token(user_id=admin.id, roles=["ADMIN"], settings=settings)
+    donor_token = create_access_token(user_id=donor.id, roles=["DONOR"], settings=settings)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    donor_headers = {"Authorization": f"Bearer {donor_token}"}
+
+    transport = _MemorySupabaseTransport()
+    storage = KYCObjectStorage(
+        supabase_url="https://scwaolrnqowcuzjnebdt.supabase.co",
+        secret_key="sb_secret_synthetic-test-key",
+        encryption_key=secrets.token_bytes(32),
+        transport=transport,
+    )
+    app.dependency_overrides[get_kyc_storage] = lambda: storage
+
+    raw_password = "OrgStrongPassword!42"
+    cert_bytes = _synthetic_pdf()
+    logo_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
+    pan_bytes = b"\xff\xd8\xff" + b"\x00" * 24
+
+    try:
+        # Too-short password returns 422 and never echoes raw input
+        weak_resp = api_client.post(
+            "/api/v1/organizations/register",
+            data={
+                "organization_name": "Weak Org",
+                "email": "weak@org.example",
+                "phone": "+919822220000",
+                "concerned_person": "Test Person",
+                "password": "short",
+                "address": "1 Main Street, Nagpur",
+                "city": "Nagpur",
+                "state": "Maharashtra",
+                "country": "India",
+            },
+        )
+        assert weak_resp.status_code == 422
+        assert "short" not in weak_resp.text
+
+        # Invalid logo type (PDF) fails with 415 without creating user or org
+        bad_logo_resp = api_client.post(
+            "/api/v1/organizations/register",
+            data={
+                "organization_name": "Bad Logo Org",
+                "email": "badlogo@org.example",
+                "phone": "+919822220001",
+                "concerned_person": "Test Person",
+                "password": raw_password,
+                "address": "1 Main Street, Nagpur",
+                "city": "Nagpur",
+                "state": "Maharashtra",
+                "country": "India",
+            },
+            files={"logo": ("logo.pdf", cert_bytes, "application/pdf")},
+        )
+        assert bad_logo_resp.status_code == 415
+        bad_org = db_session.scalar(
+            select(Organization).where(Organization.email == "badlogo@org.example")
+        )
+        assert bad_org is None
+        assert db_session.scalar(select(User).where(User.email == "badlogo@org.example")) is None
+
+        # Valid APK registration with all fields and 3 encrypted documents
+        reg_resp = api_client.post(
+            "/api/v1/organizations/register",
+            data={
+                "organization_name": "Karuna Welfare Society",
+                "email": "APK@Karuna.org",
+                "phone": "+919833334444",
+                "concerned_person": "Meera Gaikwad",
+                "password": raw_password,
+                "address": "42 Deekshabhoomi Road",
+                "city": "Nagpur",
+                "state": "Maharashtra",
+                "country": "India",
+                "pan_number": "abctk1234z",
+            },
+            files={
+                "certificate": ("reg-cert.pdf", cert_bytes, "application/pdf"),
+                "logo": ("karuna-logo.png", logo_bytes, "image/png"),
+                "pan_card": ("karuna-pan.jpg", pan_bytes, "image/jpeg"),
+            },
+        )
+        assert reg_resp.status_code == 201
+        assert raw_password not in reg_resp.text
+        assert "password_hash" not in reg_resp.text
+
+        created = reg_resp.json()
+        assert created["email"] == "apk@karuna.org"
+        assert created["city"] == "Nagpur"
+        assert created["state"] == "Maharashtra"
+        assert created["pan_number"] == "ABCTK1234Z"
+        assert created["owner_user_id"] is not None
+        assert created["owner_user_id"] == created["created_by_user_id"]
+        assert {d["document_kind"] for d in created["documents"]} == {
+            "CERTIFICATE",
+            "LOGO",
+            "PAN_CARD",
+        }
+
+        # Owner user exists with bcrypt-hashed password and ORGANIZATION role
+        owner = db_session.scalar(select(User).where(User.email == "apk@karuna.org"))
+        assert owner is not None
+        assert owner.password_hash != raw_password
+        assert verify_password(raw_password, owner.password_hash)
+        role_names = set(
+            db_session.scalars(
+                select(Role.name)
+                .join(UserRole, UserRole.role_id == Role.id)
+                .where(UserRole.user_id == owner.id)
+            ).all()
+        )
+        assert "ORGANIZATION" in role_names
+
+        # Owner can authenticate using email & password
+        login_resp = api_client.post(
+            "/api/v1/auth/login",
+            json={"email": "apk@karuna.org", "password": raw_password},
+        )
+        assert login_resp.status_code == 200
+        assert "access_token" in login_resp.json()
+
+        # Duplicate email is rejected with 409
+        dup_resp = api_client.post(
+            "/api/v1/organizations/register",
+            data={
+                "organization_name": "Karuna Clone",
+                "email": "apk@karuna.org",
+                "phone": "+919833339999",
+                "concerned_person": "Other Person",
+                "password": raw_password,
+                "address": "99 Other Road",
+                "city": "Nagpur",
+                "state": "Maharashtra",
+                "country": "India",
+            },
+        )
+        assert dup_resp.status_code == 409
+
+        # Stored objects must be encrypted ciphertext
+        assert all(
+            blob not in (cert_bytes, logo_bytes, pan_bytes) for blob in transport.objects.values()
+        )
+
+        # Donor cannot access admin organizations endpoint
+        donor_list = api_client.get("/api/v1/admin/organizations", headers=donor_headers)
+        assert donor_list.status_code == 403
+
+        # Admin sees the APK-registered org when searching by city
+        admin_list = api_client.get(
+            "/api/v1/admin/organizations?search=Nagpur",
+            headers=admin_headers,
+        )
+        assert admin_list.status_code == 200
+        assert admin_list.json()["total"] == 1
+        fetched = admin_list.json()["items"][0]
+        assert fetched["organization_name"] == "Karuna Welfare Society"
+        assert fetched["city"] == "Nagpur"
+        assert fetched["state"] == "Maharashtra"
+        assert fetched["owner_user_id"] == str(owner.id)
+        assert len(fetched["documents"]) == 3
+
+        # Audit event never logs raw password
+        reg_events = list(
+            db_session.scalars(
+                select(AuditEvent).where(AuditEvent.action == "ORGANIZATION_REGISTERED")
+            ).all()
+        )
+        assert len(reg_events) == 1
+        assert raw_password not in str(reg_events[0].new_values)
     finally:
         app.dependency_overrides.pop(get_kyc_storage, None)
         storage.close()

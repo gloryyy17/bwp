@@ -776,3 +776,115 @@ td {
   height: auto;
   display: block;
 }
+
+.org-logo-thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 1px solid #93c5fd;
+  background: #ffffff;
+  padding: 4px;
+}
+
+.org-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.org-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.org-meta-item {
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.org-meta-wide {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .org-meta-wide {
+    grid-column: span 1;
+  }
+}
+
+.org-meta-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.org-meta-value {
+  font-size: 13.5px;
+  color: var(--text-body);
+  word-break: break-word;
+}
+
+.org-doc-card {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.org-doc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.org-doc-badge-ok {
+  background: #14532d;
+  color: #ffffff;
+}
+
+.org-doc-badge-missing {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.org-doc-preview {
+  width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: #ffffff;
+  padding: 4px;
+}
+
+.org-doc-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  font-size: 12.5px;
+}
+
+.org-doc-meta > div {
+  display: contents;
+}
+
+.org-doc-meta dt {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.org-doc-meta dd {
+  margin: 0;
+  color: var(--text-body);
+  word-break: break-word;
+}

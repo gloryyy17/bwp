@@ -9,6 +9,7 @@ from app.api.v1.donations import router as donations_router
 from app.api.v1.kyc import router as kyc_router
 from app.api.v1.media import router as media_router
 from app.api.v1.mock import router as mock_router
+from app.api.v1.organizations import public_router as public_organizations_router
 from app.api.v1.organizations import router as organizations_router
 from app.api.v1.payments import router as payments_router
 from app.api.v1.referrals import router as referrals_router
@@ -25,6 +26,7 @@ api_v1_router.include_router(admin_router)
 api_v1_router.include_router(mock_router)
 api_v1_router.include_router(media_router)
 api_v1_router.include_router(organizations_router)
+api_v1_router.include_router(public_organizations_router)
 api_v1_router.include_router(transparency_router)
 
 __all__ = ["api_v1_router"]

@@ -45,6 +45,8 @@ class Organization(Base):
     __table_args__ = (
         UniqueConstraint("email", name="uq_organizations_email"),
         Index("ix_organizations_organization_name", "organization_name"),
+        Index("ix_organizations_city", "city"),
+        Index("ix_organizations_state", "state"),
         Index("ix_organizations_country", "country"),
         Index("ix_organizations_status", "status"),
         Index("ix_organizations_created_at", "created_at"),
@@ -65,6 +67,8 @@ class Organization(Base):
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
     concerned_person: Mapped[str] = mapped_column(String(255), nullable=False)
     address: Mapped[str] = mapped_column(Text, nullable=False)
+    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(100), nullable=True)
     country: Mapped[str] = mapped_column(
         String(100),
         nullable=False,

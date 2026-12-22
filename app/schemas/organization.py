@@ -7,6 +7,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.core.security import MAX_BCRYPT_PASSWORD_BYTES
 from app.models.organization import OrganizationDocumentKind, OrganizationStatus
 
 
@@ -26,6 +27,15 @@ def _clean_optional_pan(value: str | None) -> str | None:
     return value
 
 
+def _clean_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped or None
+    return value
+
+
 class OrganizationCreateRequest(BaseModel):
     """Payload to register a new welfare/partner organization in the Admin Dashboard."""
 
@@ -34,6 +44,8 @@ class OrganizationCreateRequest(BaseModel):
     phone: str = Field(min_length=7, max_length=32)
     concerned_person: str = Field(min_length=2, max_length=255)
     address: str = Field(min_length=5, max_length=2000)
+    city: str | None = Field(default=None, max_length=100)
+    state: str | None = Field(default=None, max_length=100)
     country: str = Field(default="India", min_length=2, max_length=100)
     pan_number: str | None = Field(default=None, min_length=5, max_length=32)
 
@@ -62,6 +74,11 @@ class OrganizationCreateRequest(BaseModel):
     def validate_address(cls, value: str) -> str:
         return _clean_required(value, "address", 5)
 
+    @field_validator("city", "state", mode="before")
+    @classmethod
+    def normalize_optional_location(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
     @field_validator("country")
     @classmethod
     def validate_country(cls, value: str) -> str:
@@ -73,6 +90,20 @@ class OrganizationCreateRequest(BaseModel):
         return _clean_optional_pan(value)
 
 
+class OrganizationRegisterRequest(OrganizationCreateRequest):
+    """Payload for APK organization onboarding with owner account credentials."""
+
+    phone: str = Field(min_length=7, max_length=20)
+    password: str = Field(min_length=8, max_length=72, repr=False)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_bytes(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > MAX_BCRYPT_PASSWORD_BYTES:
+            raise ValueError("Password exceeds 72 UTF-8 bytes limit.")
+        return value
+
+
 class OrganizationUpdateRequest(BaseModel):
     """Partial update payload for a registered organization."""
 
@@ -81,6 +112,8 @@ class OrganizationUpdateRequest(BaseModel):
     phone: str | None = Field(default=None, min_length=7, max_length=32)
     concerned_person: str | None = Field(default=None, min_length=2, max_length=255)
     address: str | None = Field(default=None, min_length=5, max_length=2000)
+    city: str | None = Field(default=None, max_length=100)
+    state: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, min_length=2, max_length=100)
     pan_number: str | None = Field(default=None, min_length=5, max_length=32)
     status: OrganizationStatus | None = None
@@ -89,6 +122,11 @@ class OrganizationUpdateRequest(BaseModel):
     @classmethod
     def normalize_email(cls, value: EmailStr | None) -> str | None:
         return str(value).strip().lower() if value is not None else None
+
+    @field_validator("city", "state", mode="before")
+    @classmethod
+    def normalize_optional_location(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
 
     @field_validator("pan_number", mode="before")
     @classmethod
@@ -123,6 +161,8 @@ class OrganizationRead(BaseModel):
     phone: str
     concerned_person: str
     address: str
+    city: str | None
+    state: str | None
     country: str
     pan_number: str | None
     status: OrganizationStatus

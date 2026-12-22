@@ -532,28 +532,18 @@ describe("Donations & Contributions view and logout", () => {
   });
 });
 
-describe("Organizations APK directory and review view", () => {
-  it("renders APK-registered organizations without admin creation form and previews image documents", async () => {
-    const origCreateObjectUrl = URL.createObjectURL;
-    const origRevokeObjectUrl = URL.revokeObjectURL;
-    const createObjectUrlMock = vi.fn(() => "blob:mock-org-preview");
-    const revokeObjectUrlMock = vi.fn();
-    Object.defineProperty(URL, "createObjectURL", {
-      configurable: true,
-      writable: true,
-      value: createObjectUrlMock,
-    });
-    Object.defineProperty(URL, "revokeObjectURL", {
-      configurable: true,
-      writable: true,
-      value: revokeObjectUrlMock,
-    });
+describe("Organizations directory and review view", () => {
+  it("hides registration form, shows APK fields and count, and previews image docs with URL cleanup", async () => {
+    const createObjectUrlSpy = vi.fn(() => "blob:mock-preview-url");
+    const revokeObjectUrlSpy = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectUrlSpy, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrlSpy, configurable: true });
 
-    try {
-      const orgsState = [
+    let capturedPatchBody: Record<string, unknown> | null = null;
+    const orgsState = [
       {
         id: "org-1",
-        owner_user_id: "apk-user-99",
+        owner_user_id: "owner-1",
         organization_name: "Sangha Seva Trust",
         email: "trust@sangha.org",
         phone: "+919800001111",
@@ -564,19 +554,19 @@ describe("Organizations APK directory and review view", () => {
         country: "India",
         pan_number: "AABCS1429B",
         status: "ACTIVE",
-        created_by_user_id: "apk-user-99",
+        created_by_user_id: "owner-1",
         created_at: "2026-12-21T10:00:00Z",
-        updated_at: "2026-12-21T10:30:00Z",
+        updated_at: "2026-12-21T11:00:00Z",
         documents: [
           {
             id: "doc-cert",
             organization_id: "org-1",
             document_kind: "CERTIFICATE",
             content_type: "application/pdf",
-            size_bytes: 20480,
-            original_filename: "trust-cert.pdf",
-            created_at: "2026-12-21T10:05:00Z",
-            updated_at: "2026-12-21T10:05:00Z",
+            size_bytes: 2048,
+            original_filename: "sangha-cert.pdf",
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
           },
           {
             id: "doc-logo",
@@ -585,18 +575,18 @@ describe("Organizations APK directory and review view", () => {
             content_type: "image/png",
             size_bytes: 4096,
             original_filename: "sangha-logo.png",
-            created_at: "2026-12-21T10:06:00Z",
-            updated_at: "2026-12-21T10:06:00Z",
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
           },
           {
             id: "doc-pan",
             organization_id: "org-1",
             document_kind: "PAN_CARD",
             content_type: "image/jpeg",
-            size_bytes: 8192,
+            size_bytes: 3072,
             original_filename: "sangha-pan.jpg",
-            created_at: "2026-12-21T10:07:00Z",
-            updated_at: "2026-12-21T10:07:00Z",
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
           },
         ],
       },
@@ -628,12 +618,11 @@ describe("Organizations APK directory and review view", () => {
           { status: 200 }
         );
       }
-      if (url.includes("/admin/organizations/") && url.includes("/documents/") && method === "GET") {
-        return new Response(new Blob(["img-bytes"], { type: "image/png" }), { status: 200 });
-      }
-      if (url.includes("/admin/organizations/org-1") && method === "PATCH") {
-        orgsState[0] = { ...orgsState[0], status: "SUSPENDED" };
-        return new Response(JSON.stringify(orgsState[0]), { status: 200 });
+      if (url.includes("/documents/LOGO") || url.includes("/documents/PAN_CARD")) {
+        return new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
       }
       if (url.includes("/admin/organizations") && method === "GET") {
         if (searchEmpty) {
@@ -643,6 +632,82 @@ describe("Organizations APK directory and review view", () => {
           JSON.stringify({ items: orgsState, total: orgsState.length }),
           { status: 200 }
         );
+      }
+      if (url.endsWith("/admin/organizations/org-1") && method === "PATCH") {
+        capturedPatchBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        orgsState[0] = { ...orgsState[0], ...(capturedPatchBody as object) };
+        return new Response(JSON.stringify(orgsState[0]), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Admin Log In" })[0]);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "admin@example.org" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "pass123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => screen.getByRole("button", { name: "Organizations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Organizations" }));
+
+    await waitFor(() => screen.getAllByText("Sangha Seva Trust")[0]);
+    expect(screen.queryByText("Register New Organization")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Register Organization/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Hide Registration Form/i })).toBeNull();
+    expect(screen.getByText("1 Registered")).toBeTruthy();
+
+    expect(screen.getAllByText("AABCS1429B").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("101 Dhamma Marg").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Pune").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Maharashtra").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("India").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("owner-1").length).toBeGreaterThan(0);
+    expect(screen.getByText("sangha-cert.pdf")).toBeTruthy();
+    expect(screen.getByText("application/pdf")).toBeTruthy();
+    expect(screen.getByText("sangha-logo.png")).toBeTruthy();
+    expect(screen.getByText("sangha-pan.jpg")).toBeTruthy();
+    await waitFor(() => expect(createObjectUrlSpy).toHaveBeenCalledTimes(2));
+
+    // Moderation edit controls remain available
+    fireEvent.change(screen.getByLabelText("City"), { target: { value: "Nagpur" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Organization Details" }));
+    await waitFor(() => screen.getByText(/Updated details for "Sangha Seva Trust"/i));
+    expect(capturedPatchBody).toMatchObject({ city: "Nagpur" });
+
+    unmount();
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:mock-preview-url");
+  });
+
+  it("shows APK empty-state message when no organizations exist", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "admin-jwt",
+            refresh_token: "refresh-token-org",
+            expires_in_seconds: 1800,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "admin-1",
+            email: "admin@example.org",
+            full_name: "Synthetic Admin",
+            roles: ["SUPER_ADMIN"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/admin/organizations")) {
+        return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -660,51 +725,10 @@ describe("Organizations APK directory and review view", () => {
     await waitFor(() => screen.getByRole("button", { name: "Organizations" }));
     fireEvent.click(screen.getByRole("button", { name: "Organizations" }));
 
-    await waitFor(() => screen.getAllByText("Sangha Seva Trust")[0]);
+    await waitFor(() =>
+      screen.getByText("No organizations have registered from the APK yet.")
+    );
+    expect(screen.getByText("0 Registered")).toBeTruthy();
     expect(screen.queryByText("Register New Organization")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Registration Form/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Register Organization" })).toBeNull();
-
-    expect(screen.getByTestId("organizations-total-badge").textContent).toBe("1 Registered");
-    expect(screen.getAllByText("AABCS1429B").length).toBe(2);
-    expect(screen.getByText("Pune")).toBeTruthy();
-    expect(screen.getByText("Maharashtra")).toBeTruthy();
-    expect(screen.getAllByText("apk-user-99").length).toBe(2);
-    expect(screen.getByText("trust-cert.pdf")).toBeTruthy();
-    expect(screen.getByText("sangha-logo.png")).toBeTruthy();
-    expect(screen.getByText("sangha-pan.jpg")).toBeTruthy();
-
-    await waitFor(() => {
-      expect(screen.getByAltText("Sangha Seva Trust logo")).toBeTruthy();
-      expect(screen.getByAltText("Sangha Seva Trust PAN Card Detail preview")).toBeTruthy();
-    });
-      expect(createObjectUrlMock).toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText("Status"), {
-      target: { value: "SUSPENDED" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save Organization Details" }));
-    await waitFor(() => screen.getByText(/Updated details for "Sangha Seva Trust"/i));
-
-    searchEmpty = true;
-    fireEvent.change(screen.getByLabelText("Search Registered Organizations"), {
-      target: { value: "missing" },
-    });
-    await waitFor(() => screen.getByText("No organizations have registered from the APK yet."));
-
-      rendered.unmount();
-      expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:mock-org-preview");
-    } finally {
-      Object.defineProperty(URL, "createObjectURL", {
-        configurable: true,
-        writable: true,
-        value: origCreateObjectUrl,
-      });
-      Object.defineProperty(URL, "revokeObjectURL", {
-        configurable: true,
-        writable: true,
-        value: origRevokeObjectUrl,
-      });
-    }
   });
 });

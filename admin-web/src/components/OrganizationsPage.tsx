@@ -13,6 +13,7 @@ interface OrganizationsPageProps {
 }
 
 const PAGE_SIZE = 50;
+const DOCUMENT_KINDS: OrganizationDocumentKind[] = ["CERTIFICATE", "LOGO", "PAN_CARD"];
 
 const DOCUMENT_KINDS: OrganizationDocumentKind[] = ["CERTIFICATE", "LOGO", "PAN_CARD"];
 
@@ -35,16 +36,39 @@ function findDoc(
   return org.documents.find((d) => d.document_kind === kind);
 }
 
-function formatFileSize(sizeBytes: number): string {
-  if (sizeBytes < 1024) return `${sizeBytes} B`;
-  if (sizeBytes < 1024 * 1024) return `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
-  return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`;
+function isPreviewableImage(doc: OrganizationDocumentItem | undefined, kind: OrganizationDocumentKind): boolean {
+  if (!doc) return false;
+  return kind === "LOGO" || doc.content_type.toLowerCase().startsWith("image/");
 }
 
-function formatTimestamp(iso: string): string {
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 100 ? 0 : 1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString();
+  return parsed.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function extensionForMime(contentType: string | undefined): string {
+  switch ((contentType ?? "").toLowerCase()) {
+    case "application/pdf":
+      return "pdf";
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    default:
+      return "bin";
+  }
 }
 
 export function OrganizationsPage({ session }: OrganizationsPageProps) {
@@ -58,18 +82,16 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // Selected organization moderation/edit state
+  // Selected organization edit state + authenticated image previews
   const [editStatus, setEditStatus] = useState<OrganizationStatus>("ACTIVE");
   const [editPhone, setEditPhone] = useState("");
   const [editConcernedPerson, setEditConcernedPerson] = useState("");
   const [editAddress, setEditAddress] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editState, setEditState] = useState("");
   const [editCountry, setEditCountry] = useState("");
   const [editPanNumber, setEditPanNumber] = useState("");
-
-  // Authenticated blob URL previews keyed by document kind
-  const [previewUrls, setPreviewUrls] = useState<Partial<Record<OrganizationDocumentKind, string>>>(
-    {}
-  );
+  const [docPreviews, setDocPreviews] = useState<Partial<Record<OrganizationDocumentKind, string>>>({});
 
   const selectedOrg = organizations.find((o) => o.id === selectedId) ?? null;
 
@@ -101,40 +123,36 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     setEditPhone(selectedOrg.phone);
     setEditConcernedPerson(selectedOrg.concerned_person);
     setEditAddress(selectedOrg.address);
+    setEditCity(selectedOrg.city ?? "");
+    setEditState(selectedOrg.state ?? "");
     setEditCountry(selectedOrg.country);
     setEditPanNumber(selectedOrg.pan_number ?? "");
   }, [selectedOrg]);
 
-  // Stable key capturing uploaded image document IDs/timestamps for the selected organization
-  const selectedImageDocsKey = useMemo(() => {
-    if (!selectedOrg) return "";
-    return DOCUMENT_KINDS.map((kind) => {
-      const doc = findDoc(selectedOrg, kind);
-      if (!doc || !doc.content_type.startsWith("image/")) return `${kind}:none`;
-      return `${kind}:${doc.id}:${doc.updated_at}`;
-    }).join("|");
-  }, [selectedOrg]);
+  // Build a stable cache key for previewable image documents belonging to the selected org
+  const previewKey = selectedOrg
+    ? DOCUMENT_KINDS.map((kind) => {
+        const doc = findDoc(selectedOrg, kind);
+        return isPreviewableImage(doc, kind) && doc ? `${kind}:${doc.id}:${doc.updated_at}` : "";
+      })
+        .filter(Boolean)
+        .join("|")
+    : "";
 
+  // Load authenticated blob previews for LOGO and image PAN_CARD / CERTIFICATE with cleanup
   useEffect(() => {
     let active = true;
     const createdUrls: string[] = [];
-    setPreviewUrls({});
+    setDocPreviews({});
 
-    if (!selectedOrg) {
+    if (!selectedOrg || !previewKey) {
       return undefined;
     }
 
-    const imageKinds = DOCUMENT_KINDS.filter((kind) => {
-      const doc = findDoc(selectedOrg, kind);
-      return Boolean(doc && doc.content_type.startsWith("image/"));
-    });
+    const targets = DOCUMENT_KINDS.filter((kind) => isPreviewableImage(findDoc(selectedOrg, kind), kind));
 
-    if (imageKinds.length === 0) {
-      return undefined;
-    }
-
-    void Promise.all(
-      imageKinds.map(async (kind) => {
+    Promise.all(
+      targets.map(async (kind) => {
         try {
           const blob = await apiClient.downloadOrganizationDocument(
             session.accessToken,
@@ -142,9 +160,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
             kind
           );
           if (!active) return null;
-          const objectUrl = URL.createObjectURL(blob);
-          createdUrls.push(objectUrl);
-          return [kind, objectUrl] as const;
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          return [kind, url] as const;
         } catch {
           return null;
         }
@@ -157,18 +175,16 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
           next[entry[0]] = entry[1];
         }
       }
-      setPreviewUrls(next);
+      setDocPreviews(next);
     });
 
     return () => {
       active = false;
-      if (typeof URL.revokeObjectURL === "function") {
-        for (const url of createdUrls) {
-          URL.revokeObjectURL(url);
-        }
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
       }
     };
-  }, [session.accessToken, selectedOrg?.id, selectedImageDocsKey]);
+  }, [session.accessToken, selectedOrg?.id, previewKey]);
 
   async function handleUpdateSelected(e: FormEvent) {
     e.preventDefault();
@@ -181,6 +197,8 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         phone: editPhone.trim(),
         concerned_person: editConcernedPerson.trim(),
         address: editAddress.trim(),
+        city: editCity.trim() || null,
+        state: editState.trim() || null,
         country: editCountry.trim(),
         pan_number: editPanNumber.trim() || null,
         status: editStatus,
@@ -199,6 +217,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     kind: OrganizationDocumentKind
   ) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file || !selectedOrg) return;
     setError(null);
     setStatusMessage(null);
@@ -228,8 +247,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
       link.href = url;
       link.target = "_blank";
       const doc = findDoc(selectedOrg, kind);
-      const ext = CONTENT_TYPE_EXTENSIONS[doc?.content_type ?? ""] ?? "bin";
-      link.download = `${selectedOrg.organization_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${kind.toLowerCase()}.${ext}`;
+      const ext = extensionForMime(doc?.content_type);
+      const fallbackName = `${selectedOrg.organization_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${kind.toLowerCase()}.${ext}`;
+      link.download = doc?.original_filename || fallbackName;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -249,13 +269,13 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         <div>
           <h1 style={{ marginBottom: 4 }}>Registered Organizations</h1>
           <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-muted)" }}>
-            Review organizations submitted from the mobile APK, inspect uploaded documents, and
-            moderate organization status.
+            Review and manage organizations registered from the APK, along with their encrypted
+            certificates, logos, and PAN card documents.
           </p>
         </div>
-        <span className="badge" data-testid="organizations-total-badge">
+        <div className="badge" aria-label="Total registered organizations">
           {total} Registered
-        </span>
+        </div>
       </div>
 
       {error && (
@@ -275,7 +295,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
             <label htmlFor="org-search">Search Registered Organizations</label>
             <input
               id="org-search"
-              placeholder="Search name, email, person, country, PAN..."
+              placeholder="Search name, email, person, city, state, country, PAN..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -299,10 +319,11 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                   <th>Email</th>
                   <th>Phone No</th>
                   <th>Concerned Person</th>
-                  <th>Country</th>
-                  <th>PAN Card</th>
+                  <th>Location</th>
+                  <th>PAN Number</th>
                   <th>Documents</th>
                   <th>Status</th>
+                  <th>Registered At</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -311,6 +332,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                   const hasCert = Boolean(findDoc(org, "CERTIFICATE"));
                   const hasLogo = Boolean(findDoc(org, "LOGO"));
                   const hasPan = Boolean(findDoc(org, "PAN_CARD"));
+                  const location = [org.city, org.state, org.country].filter(Boolean).join(", ");
                   return (
                     <tr key={org.id}>
                       <td>
@@ -319,9 +341,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                       <td>{org.email}</td>
                       <td>{org.phone}</td>
                       <td>{org.concerned_person}</td>
-                      <td>{org.country}</td>
+                      <td>{location}</td>
                       <td>{org.pan_number || "—"}</td>
-                      <td>
+                      <td style={{ whiteSpace: "nowrap" }}>
                         <span className="badge" style={{ marginRight: 4 }}>
                           {hasCert ? "Cert ✓" : "Cert —"}
                         </span>
@@ -333,6 +355,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                       <td>
                         <span className="badge">{org.status}</span>
                       </td>
+                      <td style={{ whiteSpace: "nowrap" }}>{formatTimestamp(org.created_at)}</td>
                       <td>
                         <button
                           type="button"
@@ -381,99 +404,88 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
         <div className="card">
           <div className="overview-chart-header">
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              {previewUrls.LOGO && (
+              {docPreviews.LOGO && (
                 <img
-                  src={previewUrls.LOGO}
+                  src={docPreviews.LOGO}
                   alt={`${selectedOrg.organization_name} logo`}
-                  style={{
-                    width: 64,
-                    height: 64,
-                    objectFit: "contain",
-                    borderRadius: 12,
-                    border: "1px solid #93c5fd",
-                    background: "#ffffff",
-                    padding: 4,
-                  }}
+                  className="org-logo-thumb"
                 />
               )}
               <div>
                 <h3 style={{ margin: 0 }}>{selectedOrg.organization_name}</h3>
                 <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                  {selectedOrg.email} • {selectedOrg.country}
+                  {selectedOrg.email} •{" "}
+                  {[selectedOrg.city, selectedOrg.state, selectedOrg.country]
+                    .filter(Boolean)
+                    .join(", ")}
                 </div>
               </div>
             </div>
             <span className="badge">{selectedOrg.status}</span>
           </div>
 
-          <div className="overview-summary-metrics" style={{ marginBottom: 18 }}>
-            <div>
-              <div className="stat-label">Organization Name</div>
-              <div>{selectedOrg.organization_name}</div>
+          <div className="org-meta-grid" aria-label="Submitted organization details">
+            <div className="org-meta-item">
+              <div className="org-meta-label">Organization Name</div>
+              <div className="org-meta-value">{selectedOrg.organization_name}</div>
             </div>
-            <div>
-              <div className="stat-label">Status</div>
-              <div>{selectedOrg.status}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Email</div>
+              <div className="org-meta-value">{selectedOrg.email}</div>
             </div>
-            <div>
-              <div className="stat-label">Email</div>
-              <div>{selectedOrg.email}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Phone Number</div>
+              <div className="org-meta-value">{selectedOrg.phone}</div>
             </div>
-            <div>
-              <div className="stat-label">Phone</div>
-              <div>{selectedOrg.phone}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Concerned Person</div>
+              <div className="org-meta-value">{selectedOrg.concerned_person}</div>
             </div>
-            <div>
-              <div className="stat-label">Concerned Person</div>
-              <div>{selectedOrg.concerned_person}</div>
+            <div className="org-meta-item org-meta-wide">
+              <div className="org-meta-label">Address</div>
+              <div className="org-meta-value">{selectedOrg.address}</div>
             </div>
-            <div>
-              <div className="stat-label">Address</div>
-              <div>{selectedOrg.address}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">City</div>
+              <div className="org-meta-value">{selectedOrg.city || "—"}</div>
             </div>
-            {selectedOrg.city && (
-              <div>
-                <div className="stat-label">City</div>
-                <div>{selectedOrg.city}</div>
-              </div>
-            )}
-            {selectedOrg.state && (
-              <div>
-                <div className="stat-label">State</div>
-                <div>{selectedOrg.state}</div>
-              </div>
-            )}
-            <div>
-              <div className="stat-label">Country</div>
-              <div>{selectedOrg.country}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">State</div>
+              <div className="org-meta-value">{selectedOrg.state || "—"}</div>
             </div>
-            <div>
-              <div className="stat-label">PAN Number</div>
-              <div>{selectedOrg.pan_number || "—"}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Country</div>
+              <div className="org-meta-value">{selectedOrg.country}</div>
             </div>
-            <div>
-              <div className="stat-label">Owner User ID</div>
-              <div style={{ wordBreak: "break-all" }}>{selectedOrg.owner_user_id || "—"}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">PAN Number</div>
+              <div className="org-meta-value">{selectedOrg.pan_number || "—"}</div>
             </div>
-            <div>
-              <div className="stat-label">Created By User ID</div>
-              <div style={{ wordBreak: "break-all" }}>{selectedOrg.created_by_user_id}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Status</div>
+              <div className="org-meta-value">{selectedOrg.status}</div>
             </div>
-            <div>
-              <div className="stat-label">Created At</div>
-              <div>{formatTimestamp(selectedOrg.created_at)}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Owner User ID</div>
+              <div className="org-meta-value org-mono">{selectedOrg.owner_user_id || "—"}</div>
             </div>
-            <div>
-              <div className="stat-label">Updated At</div>
-              <div>{formatTimestamp(selectedOrg.updated_at)}</div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Created By User ID</div>
+              <div className="org-meta-value org-mono">{selectedOrg.created_by_user_id}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Created At</div>
+              <div className="org-meta-value">{formatTimestamp(selectedOrg.created_at)}</div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Updated At</div>
+              <div className="org-meta-value">{formatTimestamp(selectedOrg.updated_at)}</div>
             </div>
           </div>
 
-          <hr
-            style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "18px 0" }}
-          />
+          <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "18px 0" }} />
 
-          <h4 style={{ marginTop: 0 }}>Admin Moderation &amp; Contact Updates</h4>
+          <h4 style={{ marginTop: 0 }}>Edit Organization Details</h4>
           <form onSubmit={(e) => void handleUpdateSelected(e)}>
             <div className="row">
               <div className="col">
@@ -495,23 +507,39 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                 />
               </div>
               <div className="col">
-                <label htmlFor="edit-org-country">Country</label>
+                <label htmlFor="edit-org-pan">PAN Card Number</label>
                 <input
-                  id="edit-org-country"
-                  value={editCountry}
-                  onChange={(e) => setEditCountry(e.target.value)}
-                  required
+                  id="edit-org-pan"
+                  value={editPanNumber}
+                  onChange={(e) => setEditPanNumber(e.target.value.toUpperCase())}
                 />
               </div>
             </div>
 
             <div className="row">
               <div className="col">
-                <label htmlFor="edit-org-pan">PAN Card Number</label>
+                <label htmlFor="edit-org-city">City</label>
                 <input
-                  id="edit-org-pan"
-                  value={editPanNumber}
-                  onChange={(e) => setEditPanNumber(e.target.value.toUpperCase())}
+                  id="edit-org-city"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                />
+              </div>
+              <div className="col">
+                <label htmlFor="edit-org-state">State</label>
+                <input
+                  id="edit-org-state"
+                  value={editState}
+                  onChange={(e) => setEditState(e.target.value)}
+                />
+              </div>
+              <div className="col">
+                <label htmlFor="edit-org-country">Country</label>
+                <input
+                  id="edit-org-country"
+                  value={editCountry}
+                  onChange={(e) => setEditCountry(e.target.value)}
+                  required
                 />
               </div>
               <div className="col">
@@ -551,53 +579,50 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
           <div className="row">
             {DOCUMENT_KINDS.map((kind) => {
               const doc = findDoc(selectedOrg, kind);
-              const inlinePreview = previewUrls[kind];
+              const previewUrl = docPreviews[kind];
               return (
-                <div key={kind} className="col card" style={{ marginBottom: 0 }}>
-                  <div className="overview-chart-header" style={{ marginBottom: 8 }}>
+                <div key={kind} className="col card org-doc-card">
+                  <div className="org-doc-header">
                     <strong>{KIND_LABELS[kind]}</strong>
-                    <span className="badge">{doc ? "Uploaded" : "Not Uploaded"}</span>
+                    <span className={`badge ${doc ? "org-doc-badge-ok" : "org-doc-badge-missing"}`}>
+                      {doc ? "Uploaded" : "Missing"}
+                    </span>
                   </div>
 
+                  {previewUrl && (
+                    <img
+                      src={previewUrl}
+                      alt={`${selectedOrg.organization_name} ${KIND_LABELS[kind]} preview`}
+                      className="org-doc-preview"
+                    />
+                  )}
+
                   {doc ? (
-                    <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 10 }}>
+                    <dl className="org-doc-meta">
                       <div>
-                        <strong>File:</strong> {doc.original_filename || kind}
+                        <dt>Filename</dt>
+                        <dd>{doc.original_filename || `${kind.toLowerCase()}.${extensionForMime(doc.content_type)}`}</dd>
                       </div>
                       <div>
-                        <strong>Type:</strong> {doc.content_type}
+                        <dt>MIME Type</dt>
+                        <dd>{doc.content_type}</dd>
                       </div>
                       <div>
-                        <strong>Size:</strong> {formatFileSize(doc.size_bytes)}
+                        <dt>Size</dt>
+                        <dd>{formatFileSize(doc.size_bytes)}</dd>
                       </div>
-                    </div>
+                      <div>
+                        <dt>Uploaded</dt>
+                        <dd>{formatTimestamp(doc.created_at)}</dd>
+                      </div>
+                      <div>
+                        <dt>Updated</dt>
+                        <dd>{formatTimestamp(doc.updated_at)}</dd>
+                      </div>
+                    </dl>
                   ) : (
-                    <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 10 }}>
+                    <div style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "8px 0 12px" }}>
                       Not uploaded yet
-                    </div>
-                  )}
-
-                  {inlinePreview && (
-                    <div style={{ marginBottom: 10 }}>
-                      <img
-                        src={inlinePreview}
-                        alt={`${selectedOrg.organization_name} ${KIND_LABELS[kind]} preview`}
-                        style={{
-                          width: "100%",
-                          maxHeight: 150,
-                          objectFit: "contain",
-                          borderRadius: 10,
-                          border: "1px solid var(--border-subtle)",
-                          background: "#ffffff",
-                          padding: 6,
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {doc && !doc.content_type.startsWith("image/") && (
-                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10 }}>
-                      Document preview available via Download / View.
                     </div>
                   )}
 
