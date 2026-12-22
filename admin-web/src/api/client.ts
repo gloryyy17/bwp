@@ -19,7 +19,6 @@ import type {
   KycStatus,
   LedgerEntryType,
   LoginTokenResponse,
-  OrganizationCreatePayload,
   OrganizationDocumentItem,
   OrganizationDocumentKind,
   OrganizationItem,
@@ -557,20 +556,6 @@ export const apiClient = {
     return requestJson<{ items: OrganizationItem[]; total: number }>(
       `/admin/organizations${qs}`,
       {},
-      token
-    );
-  },
-
-  async createOrganization(
-    token: string,
-    payload: OrganizationCreatePayload
-  ): Promise<OrganizationItem> {
-    return requestJson<OrganizationItem>(
-      "/admin/organizations",
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      },
       token
     );
   },

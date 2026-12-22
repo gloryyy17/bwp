@@ -284,6 +284,8 @@ export interface OrganizationItem {
   phone: string;
   concerned_person: string;
   address: string;
+  city?: string | null;
+  state?: string | null;
   country: string;
   pan_number: string | null;
   status: OrganizationStatus;
@@ -293,17 +295,16 @@ export interface OrganizationItem {
   documents: OrganizationDocumentItem[];
 }
 
-export interface OrganizationCreatePayload {
-  organization_name: string;
-  email: string;
-  phone: string;
-  concerned_person: string;
-  address: string;
-  country: string;
+export interface OrganizationUpdatePayload {
+  organization_name?: string;
+  email?: string;
+  phone?: string;
+  concerned_person?: string;
+  address?: string;
+  city?: string | null;
+  state?: string | null;
+  country?: string;
   pan_number?: string | null;
-}
-
-export interface OrganizationUpdatePayload extends Partial<OrganizationCreatePayload> {
   status?: OrganizationStatus;
 }
 
