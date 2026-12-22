@@ -112,7 +112,7 @@ class BwpApiClient {
         ServerDiscovery.isLocalOrPrivateUrl(baseUrl);
     final requestTimeout = canAutoDiscover
         ? const Duration(seconds: 5)
-        : const Duration(seconds: 15);
+        : const Duration(seconds: 60);
     final uri = Uri.parse('$baseUrl$path').replace(
       queryParameters: queryParameters?.isEmpty ?? true ? null : queryParameters,
     );

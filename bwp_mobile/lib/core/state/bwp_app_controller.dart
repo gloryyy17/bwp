@@ -192,7 +192,8 @@ class BwpAppController extends ChangeNotifier with WidgetsBindingObserver {
       _language = BwpLanguage.fromCode(prefs.getString('bwp_language'));
       final savedApi = prefs.getString('bwp_api_url') ?? '';
       _customApiUrl = (savedApi == 'http://192.168.29.175:8000' ||
-              savedApi == 'http://192.168.1.15:8000')
+              savedApi == 'http://192.168.1.15:8000' ||
+              savedApi == 'http://192.168.1.31:8000')
           ? ''
           : savedApi;
       _customUpiVpa = prefs.getString('bwp_upi_vpa') ?? '';
