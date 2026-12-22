@@ -12,6 +12,7 @@ export type NavSection =
   | "kyc"
   | "causes"
   | "donations"
+  | "organizations"
   | "users"
   | "referrals"
   | "ledger"
@@ -258,6 +259,52 @@ export interface AdminAuditEvent {
   ip_address: string | null;
   user_agent?: string | null;
   created_at: string;
+}
+
+export type OrganizationStatus = "ACTIVE" | "SUSPENDED";
+
+export type OrganizationDocumentKind = "CERTIFICATE" | "LOGO" | "PAN_CARD";
+
+export interface OrganizationDocumentItem {
+  id: string;
+  organization_id: string;
+  document_kind: OrganizationDocumentKind;
+  content_type: string;
+  size_bytes: number;
+  original_filename: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrganizationItem {
+  id: string;
+  owner_user_id: string | null;
+  organization_name: string;
+  email: string;
+  phone: string;
+  concerned_person: string;
+  address: string;
+  country: string;
+  pan_number: string | null;
+  status: OrganizationStatus;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+  documents: OrganizationDocumentItem[];
+}
+
+export interface OrganizationCreatePayload {
+  organization_name: string;
+  email: string;
+  phone: string;
+  concerned_person: string;
+  address: string;
+  country: string;
+  pan_number?: string | null;
+}
+
+export interface OrganizationUpdatePayload extends Partial<OrganizationCreatePayload> {
+  status?: OrganizationStatus;
 }
 
 export function formatPaiseToInr(paise: number): string {

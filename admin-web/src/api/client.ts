@@ -19,6 +19,11 @@ import type {
   KycStatus,
   LedgerEntryType,
   LoginTokenResponse,
+  OrganizationCreatePayload,
+  OrganizationDocumentItem,
+  OrganizationDocumentKind,
+  OrganizationItem,
+  OrganizationUpdatePayload,
   TransparencySummary,
   UtilizationReport,
 } from "../types";
@@ -536,5 +541,91 @@ export const apiClient = {
       return { items: res, total: res.length };
     }
     return res;
+  },
+
+  async listOrganizations(
+    token: string,
+    search?: string,
+    limit = 50,
+    offset = 0
+  ): Promise<{ items: OrganizationItem[]; total: number }> {
+    const params = new URLSearchParams();
+    if (search && search.trim()) params.set("search", search.trim());
+    if (limit !== 50) params.set("limit", String(limit));
+    if (offset > 0) params.set("offset", String(offset));
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return requestJson<{ items: OrganizationItem[]; total: number }>(
+      `/admin/organizations${qs}`,
+      {},
+      token
+    );
+  },
+
+  async createOrganization(
+    token: string,
+    payload: OrganizationCreatePayload
+  ): Promise<OrganizationItem> {
+    return requestJson<OrganizationItem>(
+      "/admin/organizations",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      token
+    );
+  },
+
+  async updateOrganization(
+    token: string,
+    organizationId: string,
+    payload: OrganizationUpdatePayload
+  ): Promise<OrganizationItem> {
+    return requestJson<OrganizationItem>(
+      `/admin/organizations/${organizationId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+      token
+    );
+  },
+
+  async uploadOrganizationDocument(
+    token: string,
+    organizationId: string,
+    documentKind: OrganizationDocumentKind,
+    file: File
+  ): Promise<OrganizationDocumentItem> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return requestJson<OrganizationDocumentItem>(
+      `/admin/organizations/${organizationId}/documents/${documentKind}`,
+      {
+        method: "POST",
+        body: formData,
+      },
+      token
+    );
+  },
+
+  async downloadOrganizationDocument(
+    token: string,
+    organizationId: string,
+    documentKind: OrganizationDocumentKind
+  ): Promise<Blob> {
+    const res = await fetch(
+      `${API_BASE}/admin/organizations/${organizationId}/documents/${documentKind}`,
+      {
+        cache: "no-store",
+        headers: {
+          Accept: "application/octet-stream",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Could not fetch organization ${documentKind.toLowerCase()} (${res.status})`);
+    }
+    return res.blob();
   },
 };

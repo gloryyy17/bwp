@@ -22,6 +22,12 @@ from app.models.kyc import (
     KYCSubmission,
 )
 from app.models.ledger import LedgerEntry, LedgerEntryType
+from app.models.organization import (
+    Organization,
+    OrganizationDocument,
+    OrganizationDocumentKind,
+    OrganizationStatus,
+)
 from app.models.payment import (
     MandateFrequency,
     MandateStatus,
@@ -65,6 +71,10 @@ __all__ = [
     "MandateStatus",
     "OTPPurpose",
     "OTPVerification",
+    "Organization",
+    "OrganizationDocument",
+    "OrganizationDocumentKind",
+    "OrganizationStatus",
     "PaymentAttempt",
     "PaymentAttemptStatus",
     "PaymentProvider",

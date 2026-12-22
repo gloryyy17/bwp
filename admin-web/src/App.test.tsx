@@ -42,13 +42,14 @@ describe("Role-based sidebar", () => {
     expect(sections).toEqual(["overview", "causes"]);
   });
 
-  it("grants SUPER_ADMIN all 8 sections", () => {
+  it("grants SUPER_ADMIN all 9 sections", () => {
     const sections = getPermittedSections(["SUPER_ADMIN"]).map((s) => s.id);
     expect(sections).toEqual([
       "overview",
       "kyc",
       "causes",
       "donations",
+      "organizations",
       "users",
       "referrals",
       "ledger",
@@ -528,5 +529,120 @@ describe("Donations & Contributions view and logout", () => {
         })
       )
     );
+  });
+});
+
+describe("Organizations registration and directory view", () => {
+  it("lists registered organizations and submits a new organization with details", async () => {
+    const createdPayload = {
+      id: "org-2",
+      owner_user_id: null,
+      organization_name: "Bodhi Care Foundation",
+      email: "care@bodhi.org",
+      phone: "+919811112222",
+      concerned_person: "Ananda Deshmukh",
+      address: "12 Vihara Road, Nagpur",
+      country: "India",
+      pan_number: "ABCDE1234F",
+      status: "ACTIVE",
+      created_by_user_id: "admin-1",
+      created_at: "2026-12-22T10:00:00Z",
+      updated_at: "2026-12-22T10:00:00Z",
+      documents: [],
+    };
+    const orgsState = [
+      {
+        id: "org-1",
+        owner_user_id: null,
+        organization_name: "Sangha Seva Trust",
+        email: "trust@sangha.org",
+        phone: "+919800001111",
+        concerned_person: "Rahul Kamble",
+        address: "101 Dhamma Marg, Pune",
+        country: "India",
+        pan_number: "AABCS1429B",
+        status: "ACTIVE",
+        created_by_user_id: "admin-1",
+        created_at: "2026-12-21T10:00:00Z",
+        updated_at: "2026-12-21T10:00:00Z",
+        documents: [],
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "admin-jwt",
+            refresh_token: "refresh-token-org",
+            expires_in_seconds: 1800,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "admin-1",
+            email: "admin@example.org",
+            full_name: "Synthetic Admin",
+            roles: ["SUPER_ADMIN"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/admin/organizations") && method === "GET") {
+        return new Response(
+          JSON.stringify({ items: orgsState, total: orgsState.length }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/admin/organizations") && method === "POST") {
+        orgsState.unshift(createdPayload);
+        return new Response(JSON.stringify(createdPayload), { status: 201 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Admin Log In" })[0]);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "admin@example.org" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "pass123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => screen.getByRole("button", { name: "Organizations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Organizations" }));
+
+    await waitFor(() => screen.getAllByText("Sangha Seva Trust")[0]);
+    expect(screen.getByText("AABCS1429B")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Organization Name *"), {
+      target: { value: "Bodhi Care Foundation" },
+    });
+    fireEvent.change(screen.getByLabelText("Email *"), {
+      target: { value: "care@bodhi.org" },
+    });
+    fireEvent.change(screen.getByLabelText("Phone No *"), {
+      target: { value: "+919811112222" },
+    });
+    fireEvent.change(screen.getByLabelText("Concerned Person *"), {
+      target: { value: "Ananda Deshmukh" },
+    });
+    fireEvent.change(screen.getByLabelText("Address of Organization *"), {
+      target: { value: "12 Vihara Road, Nagpur" },
+    });
+    fireEvent.change(screen.getAllByLabelText("PAN Card Number")[0], {
+      target: { value: "abcde1234f" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Register Organization" }));
+
+    await waitFor(() => screen.getByText(/Registered organization "Bodhi Care Foundation"/i));
+    expect(screen.getAllByText("ABCDE1234F").length).toBeGreaterThan(0);
   });
 });

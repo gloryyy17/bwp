@@ -1,0 +1,177 @@
+"""Admin API endpoints for registered welfare organizations and encrypted documents."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_request_context, require_roles
+from app.api.v1.kyc import get_kyc_storage
+from app.core.config import Settings, get_settings
+from app.core.database import get_db
+from app.models.organization import OrganizationDocumentKind
+from app.models.user import User
+from app.schemas.organization import (
+    OrganizationCreateRequest,
+    OrganizationDocumentRead,
+    OrganizationListRead,
+    OrganizationRead,
+    OrganizationUpdateRequest,
+)
+from app.services.audit import RequestContext
+from app.services.kyc_storage import KYCObjectStorage
+from app.services.organization import (
+    create_organization,
+    download_organization_document,
+    get_organization_detail,
+    list_organizations,
+    update_organization,
+    upload_organization_document,
+)
+
+router = APIRouter(prefix="/admin/organizations", tags=["Organizations"])
+
+
+@router.get(
+    "",
+    response_model=OrganizationListRead,
+    summary="List registered organizations (Admin only)",
+)
+def get_organizations(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None),
+    _: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> OrganizationListRead:
+    """Return registered organizations with document metadata for the Admin Dashboard."""
+    return list_organizations(db, search=search, limit=limit, offset=offset)
+
+
+@router.post(
+    "",
+    response_model=OrganizationRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new organization (Admin only)",
+)
+def post_organization(
+    payload: OrganizationCreateRequest,
+    actor: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> OrganizationRead:
+    """Register an organization with contact details, address, country, and PAN info."""
+    return create_organization(db, payload=payload, actor=actor, context=context)
+
+
+@router.get(
+    "/{organization_id}",
+    response_model=OrganizationRead,
+    summary="Get registered organization details (Admin only)",
+)
+def get_organization(
+    organization_id: uuid.UUID,
+    _: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> OrganizationRead:
+    """Return full details for one registered organization."""
+    return get_organization_detail(db, organization_id)
+
+
+@router.patch(
+    "/{organization_id}",
+    response_model=OrganizationRead,
+    summary="Update registered organization details (Admin only)",
+)
+def patch_organization(
+    organization_id: uuid.UUID,
+    payload: OrganizationUpdateRequest,
+    actor: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> OrganizationRead:
+    """Update organization profile fields or status."""
+    return update_organization(
+        db,
+        organization_id=organization_id,
+        payload=payload,
+        actor=actor,
+        context=context,
+    )
+
+
+@router.post(
+    "/{organization_id}/documents/{document_kind}",
+    response_model=OrganizationDocumentRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload organization certificate, logo, or PAN card (Admin only)",
+)
+async def post_organization_document(
+    organization_id: uuid.UUID,
+    document_kind: OrganizationDocumentKind,
+    file: UploadFile = File(...),
+    actor: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+    storage: KYCObjectStorage = Depends(get_kyc_storage),
+    settings: Settings = Depends(get_settings),
+    context: RequestContext = Depends(get_request_context),
+) -> OrganizationDocumentRead:
+    """Encrypt and upload a certificate, logo, or PAN card document for an organization."""
+    max_bytes = settings.KYC_MAX_FILE_SIZE_BYTES
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Uploaded document exceeds the configured size limit.",
+        )
+    content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
+    return upload_organization_document(
+        db,
+        organization_id=organization_id,
+        document_kind=document_kind,
+        data=content,
+        content_type=content_type,
+        original_filename=file.filename,
+        actor=actor,
+        storage=storage,
+        context=context,
+    )
+
+
+@router.get(
+    "/{organization_id}/documents/{document_kind}",
+    summary="Download decrypted organization certificate, logo, or PAN card (Admin only)",
+)
+def get_organization_document(
+    organization_id: uuid.UUID,
+    document_kind: OrganizationDocumentKind,
+    actor: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+    storage: KYCObjectStorage = Depends(get_kyc_storage),
+    context: RequestContext = Depends(get_request_context),
+) -> Response:
+    """Decrypt and return the uploaded certificate, logo, or PAN card."""
+    plaintext, doc = download_organization_document(
+        db,
+        organization_id=organization_id,
+        document_kind=document_kind,
+        actor=actor,
+        storage=storage,
+        context=context,
+    )
+    ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}.get(
+        doc.content_type, "bin"
+    )
+    return Response(
+        content=plaintext,
+        media_type=doc.content_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": (
+                f'inline; filename="{document_kind.value.lower()}-{organization_id}.{ext}"'
+            ),
+        },
+    )

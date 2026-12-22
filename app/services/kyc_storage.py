@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.core.config import Settings
 from app.models.kyc import KYCDocument
+from app.models.organization import OrganizationDocument, OrganizationDocumentKind
 
 KYC_BUCKET = "kyc-documents"
 _DOCUMENT_SIGNATURES: dict[str, bytes] = {
@@ -157,16 +158,22 @@ class KYCObjectStorage:
         except httpx.HTTPError as exc:
             raise KYCStorageError("Could not verify or create the private KYC bucket.") from exc
 
-    def store(
+    def _store_envelope(
         self,
         *,
-        submission_id: uuid.UUID,
+        owner_id: uuid.UUID,
         document_id: uuid.UUID,
+        key_prefix: str,
+        aad_namespace: str,
         data: bytes,
         content_type: str,
-    ) -> KYCDocument:
+        allowed_content_types: set[str] | None = None,
+    ) -> tuple[str, bytes, bytes, str]:
         content_type = validate_document(data, content_type, self._max_file_size_bytes)
-        object_key = f"kyc/v1/{uuid.uuid4().hex}.enc"
+        if allowed_content_types is not None and content_type not in allowed_content_types:
+            allowed_label = ", ".join(sorted(allowed_content_types))
+            raise ValueError(f"Only {allowed_label} files are accepted.")
+        object_key = f"{key_prefix}/{uuid.uuid4().hex}.enc"
         nonce = secrets.token_bytes(_NONCE_LENGTH)
         wrap_nonce = secrets.token_bytes(_NONCE_LENGTH)
         data_key = bytearray(secrets.token_bytes(_DATA_KEY_LENGTH))
@@ -174,8 +181,9 @@ class KYCObjectStorage:
             ciphertext = AESGCM(bytes(data_key)).encrypt(
                 nonce,
                 data,
-                self._document_associated_data(
-                    submission_id,
+                self._associated_data(
+                    aad_namespace,
+                    owner_id,
                     document_id,
                     content_type,
                     len(data),
@@ -184,7 +192,7 @@ class KYCObjectStorage:
             encrypted_data_key = wrap_nonce + AESGCM(self._encryption_key).encrypt(
                 wrap_nonce,
                 bytes(data_key),
-                self._key_associated_data(submission_id, document_id),
+                self._key_associated_data_for(aad_namespace, owner_id, document_id),
             )
             response = self._client.post(
                 self._object_url(object_key),
@@ -195,72 +203,164 @@ class KYCObjectStorage:
                 },
             )
             response.raise_for_status()
-            return KYCDocument(
-                id=document_id,
-                submission_id=submission_id,
-                object_key=object_key,
-                encrypted_data_key=encrypted_data_key,
-                nonce=nonce,
-                content_type=content_type,
-                size_bytes=len(data),
-            )
+            return object_key, encrypted_data_key, nonce, content_type
         except (httpx.HTTPError, InvalidTag, ValueError) as exc:
-            raise KYCStorageError("KYC document encryption or storage failed.") from exc
+            raise KYCStorageError("Encrypted document storage failed.") from exc
         finally:
             data_key[:] = b"\x00" * len(data_key)
+
+    def _retrieve_envelope(
+        self,
+        *,
+        owner_id: uuid.UUID,
+        document_id: uuid.UUID,
+        key_prefix: str,
+        aad_namespace: str,
+        object_key: str,
+        encrypted_data_key: bytes,
+        nonce: bytes,
+        content_type: str,
+        size_bytes: int,
+    ) -> bytes:
+        if not 0 < size_bytes <= self._max_file_size_bytes:
+            raise KYCStorageError("Stored document has an invalid size.")
+        if (
+            content_type not in _DOCUMENT_SIGNATURES
+            or len(nonce) != _NONCE_LENGTH
+            or len(encrypted_data_key) != _NONCE_LENGTH + _DATA_KEY_LENGTH + _GCM_TAG_LENGTH
+            or not re.fullmatch(rf"{re.escape(key_prefix)}/[0-9a-f]{{32}}\.enc", object_key)
+        ):
+            raise KYCStorageError("Stored document metadata is invalid.")
+
+        data_key = bytearray()
+        try:
+            response = self._client.get(self._object_url(object_key))
+            response.raise_for_status()
+            ciphertext = response.content
+            if len(ciphertext) != size_bytes + _GCM_TAG_LENGTH:
+                raise KYCStorageError("Stored document has an invalid encrypted length.")
+
+            wrap_nonce = encrypted_data_key[:_NONCE_LENGTH]
+            wrapped_key = encrypted_data_key[_NONCE_LENGTH:]
+            data_key.extend(
+                AESGCM(self._encryption_key).decrypt(
+                    wrap_nonce,
+                    wrapped_key,
+                    self._key_associated_data_for(aad_namespace, owner_id, document_id),
+                )
+            )
+            if len(data_key) != _DATA_KEY_LENGTH:
+                raise KYCStorageError("Stored data key has an invalid length.")
+            return AESGCM(bytes(data_key)).decrypt(
+                nonce,
+                ciphertext,
+                self._associated_data(
+                    aad_namespace,
+                    owner_id,
+                    document_id,
+                    content_type,
+                    size_bytes,
+                ),
+            )
+        except (httpx.HTTPError, InvalidTag, ValueError) as exc:
+            raise KYCStorageError("Encrypted document retrieval or decryption failed.") from exc
+        finally:
+            data_key[:] = b"\x00" * len(data_key)
+
+    def store(
+        self,
+        *,
+        submission_id: uuid.UUID,
+        document_id: uuid.UUID,
+        data: bytes,
+        content_type: str,
+    ) -> KYCDocument:
+        object_key, encrypted_data_key, nonce, normalized_type = self._store_envelope(
+            owner_id=submission_id,
+            document_id=document_id,
+            key_prefix="kyc/v1",
+            aad_namespace="bwp-kyc",
+            data=data,
+            content_type=content_type,
+        )
+        return KYCDocument(
+            id=document_id,
+            submission_id=submission_id,
+            object_key=object_key,
+            encrypted_data_key=encrypted_data_key,
+            nonce=nonce,
+            content_type=normalized_type,
+            size_bytes=len(data),
+        )
 
     def retrieve(self, document: KYCDocument) -> bytes:
         if document.legacy_encryption_key_reference is not None:
             raise KYCStorageError(
                 "Legacy KYC documents require an explicit storage migration before retrieval."
             )
-        if not 0 < document.size_bytes <= self._max_file_size_bytes:
-            raise KYCStorageError("Stored KYC document has an invalid size.")
-        if (
-            document.content_type not in _DOCUMENT_SIGNATURES
-            or len(document.nonce) != _NONCE_LENGTH
-            or len(document.encrypted_data_key)
-            != _NONCE_LENGTH + _DATA_KEY_LENGTH + _GCM_TAG_LENGTH
-            or not re.fullmatch(r"kyc/v1/[0-9a-f]{32}\.enc", document.object_key)
-        ):
-            raise KYCStorageError("Stored KYC document metadata is invalid.")
+        return self._retrieve_envelope(
+            owner_id=document.submission_id,
+            document_id=document.id,
+            key_prefix="kyc/v1",
+            aad_namespace="bwp-kyc",
+            object_key=document.object_key,
+            encrypted_data_key=document.encrypted_data_key,
+            nonce=document.nonce,
+            content_type=document.content_type,
+            size_bytes=document.size_bytes,
+        )
 
-        data_key = bytearray()
-        try:
-            response = self._client.get(self._object_url(document.object_key))
-            response.raise_for_status()
-            ciphertext = response.content
-            if len(ciphertext) != document.size_bytes + _GCM_TAG_LENGTH:
-                raise KYCStorageError("Stored KYC document has an invalid encrypted length.")
+    def store_organization_document(
+        self,
+        *,
+        organization_id: uuid.UUID,
+        document_id: uuid.UUID,
+        document_kind: OrganizationDocumentKind,
+        uploaded_by_user_id: uuid.UUID,
+        data: bytes,
+        content_type: str,
+        original_filename: str | None = None,
+    ) -> OrganizationDocument:
+        allowed_types = (
+            {"image/jpeg", "image/png"} if document_kind == OrganizationDocumentKind.LOGO else None
+        )
+        object_key, encrypted_data_key, nonce, normalized_type = self._store_envelope(
+            owner_id=organization_id,
+            document_id=document_id,
+            key_prefix="org/v1",
+            aad_namespace="bwp-org",
+            data=data,
+            content_type=content_type,
+            allowed_content_types=allowed_types,
+        )
+        return OrganizationDocument(
+            id=document_id,
+            organization_id=organization_id,
+            document_kind=document_kind,
+            object_key=object_key,
+            encrypted_data_key=encrypted_data_key,
+            nonce=nonce,
+            content_type=normalized_type,
+            size_bytes=len(data),
+            original_filename=original_filename[:255] if original_filename else None,
+            uploaded_by_user_id=uploaded_by_user_id,
+        )
 
-            wrap_nonce = document.encrypted_data_key[:_NONCE_LENGTH]
-            wrapped_key = document.encrypted_data_key[_NONCE_LENGTH:]
-            data_key.extend(
-                AESGCM(self._encryption_key).decrypt(
-                    wrap_nonce,
-                    wrapped_key,
-                    self._key_associated_data(document.submission_id, document.id),
-                )
-            )
-            if len(data_key) != _DATA_KEY_LENGTH:
-                raise KYCStorageError("Stored KYC data key has an invalid length.")
-            return AESGCM(bytes(data_key)).decrypt(
-                document.nonce,
-                ciphertext,
-                self._document_associated_data(
-                    document.submission_id,
-                    document.id,
-                    document.content_type,
-                    document.size_bytes,
-                ),
-            )
-        except (httpx.HTTPError, InvalidTag, ValueError) as exc:
-            raise KYCStorageError("KYC document retrieval or decryption failed.") from exc
-        finally:
-            data_key[:] = b"\x00" * len(data_key)
+    def retrieve_organization_document(self, document: OrganizationDocument) -> bytes:
+        return self._retrieve_envelope(
+            owner_id=document.organization_id,
+            document_id=document.id,
+            key_prefix="org/v1",
+            aad_namespace="bwp-org",
+            object_key=document.object_key,
+            encrypted_data_key=document.encrypted_data_key,
+            nonce=document.nonce,
+            content_type=document.content_type,
+            size_bytes=document.size_bytes,
+        )
 
     def delete(self, object_key: str) -> None:
-        if not re.fullmatch(r"kyc/v1/[0-9a-f]{32}\.enc", object_key):
+        if not re.fullmatch(r"(?:kyc|org)/v1/[0-9a-f]{32}\.enc", object_key):
             raise KYCStorageError("KYC object path is invalid.")
         try:
             response = self._client.request(
@@ -278,7 +378,15 @@ class KYCObjectStorage:
 
     @staticmethod
     def _key_associated_data(submission_id: uuid.UUID, document_id: uuid.UUID) -> bytes:
-        return f"bwp-kyc-key:{submission_id}:{document_id}".encode("ascii")
+        return KYCObjectStorage._key_associated_data_for("bwp-kyc", submission_id, document_id)
+
+    @staticmethod
+    def _key_associated_data_for(
+        aad_namespace: str,
+        owner_id: uuid.UUID,
+        document_id: uuid.UUID,
+    ) -> bytes:
+        return f"{aad_namespace}-key:{owner_id}:{document_id}".encode("ascii")
 
     @staticmethod
     def _document_associated_data(
@@ -287,7 +395,25 @@ class KYCObjectStorage:
         content_type: str,
         size_bytes: int,
     ) -> bytes:
-        return f"bwp-kyc:{submission_id}:{document_id}:{content_type}:{size_bytes}".encode("ascii")
+        return KYCObjectStorage._associated_data(
+            "bwp-kyc",
+            submission_id,
+            document_id,
+            content_type,
+            size_bytes,
+        )
+
+    @staticmethod
+    def _associated_data(
+        aad_namespace: str,
+        owner_id: uuid.UUID,
+        document_id: uuid.UUID,
+        content_type: str,
+        size_bytes: int,
+    ) -> bytes:
+        return f"{aad_namespace}:{owner_id}:{document_id}:{content_type}:{size_bytes}".encode(
+            "ascii"
+        )
 
     def close(self) -> None:
         """Close the underlying HTTP connection pool."""

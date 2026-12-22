@@ -7,6 +7,7 @@ import { KycReviewPage } from "./components/KycReviewPage";
 import { LandingPage } from "./components/LandingPage";
 import { LedgerPage } from "./components/LedgerPage";
 import { LoginMfaPage } from "./components/LoginMfaPage";
+import { OrganizationsPage } from "./components/OrganizationsPage";
 import { OverviewPage } from "./components/OverviewPage";
 import { ReferralsPage } from "./components/ReferralsPage";
 import { getPermittedSections, Sidebar } from "./components/Sidebar";
@@ -64,6 +65,7 @@ export function App() {
         {currentSection === "kyc" && <KycReviewPage session={session} />}
         {currentSection === "causes" && <CausesEditorPage session={session} />}
         {currentSection === "donations" && <DonationsPage session={session} />}
+        {currentSection === "organizations" && <OrganizationsPage session={session} />}
         {currentSection === "users" && <UsersPage session={session} />}
         {currentSection === "referrals" && <ReferralsPage session={session} />}
         {currentSection === "ledger" && <LedgerPage session={session} />}

@@ -1,0 +1,360 @@
+"""Organization registration, lookup, and encrypted document workflows."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.models.organization import Organization, OrganizationDocument, OrganizationDocumentKind
+from app.models.user import User
+from app.schemas.organization import (
+    OrganizationCreateRequest,
+    OrganizationDocumentRead,
+    OrganizationListRead,
+    OrganizationRead,
+    OrganizationUpdateRequest,
+)
+from app.services.audit import RequestContext, record_audit_event
+from app.services.kyc_storage import KYCObjectStorage, KYCStorageError
+
+
+def _to_org_read(
+    org: Organization,
+    documents: list[OrganizationDocument],
+) -> OrganizationRead:
+    return OrganizationRead(
+        id=org.id,
+        owner_user_id=org.owner_user_id,
+        organization_name=org.organization_name,
+        email=org.email,
+        phone=org.phone,
+        concerned_person=org.concerned_person,
+        address=org.address,
+        country=org.country,
+        pan_number=org.pan_number,
+        status=org.status,
+        created_by_user_id=org.created_by_user_id,
+        created_at=org.created_at,
+        updated_at=org.updated_at,
+        documents=[OrganizationDocumentRead.model_validate(doc) for doc in documents],
+    )
+
+
+def _documents_by_org(
+    db: Session,
+    org_ids: list[uuid.UUID],
+) -> dict[uuid.UUID, list[OrganizationDocument]]:
+    if not org_ids:
+        return {}
+    rows = list(
+        db.scalars(
+            select(OrganizationDocument)
+            .where(OrganizationDocument.organization_id.in_(org_ids))
+            .order_by(OrganizationDocument.document_kind.asc())
+        ).all()
+    )
+    grouped: dict[uuid.UUID, list[OrganizationDocument]] = {}
+    for doc in rows:
+        grouped.setdefault(doc.organization_id, []).append(doc)
+    return grouped
+
+
+def list_organizations(
+    db: Session,
+    *,
+    search: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> OrganizationListRead:
+    """List registered organizations with optional search and batched document metadata."""
+    stmt = select(Organization)
+    count_stmt = select(func.count(Organization.id))
+
+    term = search.strip().lower() if search else ""
+    if term:
+        pattern = f"%{term}%"
+        filter_expr = or_(
+            func.lower(Organization.organization_name).like(pattern),
+            func.lower(Organization.email).like(pattern),
+            func.lower(Organization.concerned_person).like(pattern),
+            func.lower(Organization.country).like(pattern),
+            func.lower(func.coalesce(Organization.pan_number, "")).like(pattern),
+        )
+        stmt = stmt.where(filter_expr)
+        count_stmt = count_stmt.where(filter_expr)
+
+    orgs = list(
+        db.scalars(stmt.order_by(Organization.created_at.desc()).offset(offset).limit(limit)).all()
+    )
+    docs_map = _documents_by_org(db, [org.id for org in orgs])
+    return OrganizationListRead(
+        items=[_to_org_read(org, docs_map.get(org.id, [])) for org in orgs],
+        total=db.scalar(count_stmt) or 0,
+    )
+
+
+def get_organization_detail(db: Session, organization_id: uuid.UUID) -> OrganizationRead:
+    """Return a single registered organization or raise 404."""
+    org = db.get(Organization, organization_id)
+    if org is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found.",
+        )
+    docs = _documents_by_org(db, [org.id]).get(org.id, [])
+    return _to_org_read(org, docs)
+
+
+def create_organization(
+    db: Session,
+    *,
+    payload: OrganizationCreateRequest,
+    actor: User,
+    context: RequestContext,
+) -> OrganizationRead:
+    """Register a new organization and record an immutable audit event."""
+    existing = db.scalar(select(Organization.id).where(Organization.email == payload.email))
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An organization with this email is already registered.",
+        )
+
+    org = Organization(
+        organization_name=payload.organization_name,
+        email=payload.email,
+        phone=payload.phone,
+        concerned_person=payload.concerned_person,
+        address=payload.address,
+        country=payload.country,
+        pan_number=payload.pan_number,
+        created_by_user_id=actor.id,
+    )
+    db.add(org)
+    db.flush()
+
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        entity_type="organization",
+        entity_id=org.id,
+        action="ORGANIZATION_CREATED",
+        new_values={
+            "organization_name": org.organization_name,
+            "email": org.email,
+            "country": org.country,
+            "status": org.status.value,
+        },
+        context=context,
+    )
+    db.commit()
+    db.refresh(org)
+    return _to_org_read(org, [])
+
+
+def update_organization(
+    db: Session,
+    *,
+    organization_id: uuid.UUID,
+    payload: OrganizationUpdateRequest,
+    actor: User,
+    context: RequestContext,
+) -> OrganizationRead:
+    """Update organization profile or status and log an audit trail."""
+    org = db.get(Organization, organization_id)
+    if org is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found.",
+        )
+
+    if payload.email is not None and payload.email != org.email:
+        conflict = db.scalar(
+            select(Organization.id).where(
+                Organization.email == payload.email,
+                Organization.id != org.id,
+            )
+        )
+        if conflict is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An organization with this email is already registered.",
+            )
+
+    old_values = {
+        "organization_name": org.organization_name,
+        "email": org.email,
+        "status": org.status.value,
+    }
+    updates = payload.model_dump(exclude_unset=True)
+    for field, value in updates.items():
+        if value is not None or field == "pan_number":
+            setattr(org, field, value)
+
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        entity_type="organization",
+        entity_id=org.id,
+        action="ORGANIZATION_UPDATED",
+        old_values=old_values,
+        new_values={
+            "organization_name": org.organization_name,
+            "email": org.email,
+            "status": org.status.value,
+        },
+        context=context,
+    )
+    db.commit()
+    db.refresh(org)
+    docs = _documents_by_org(db, [org.id]).get(org.id, [])
+    return _to_org_read(org, docs)
+
+
+def upload_organization_document(
+    db: Session,
+    *,
+    organization_id: uuid.UUID,
+    document_kind: OrganizationDocumentKind,
+    data: bytes,
+    content_type: str,
+    original_filename: str | None,
+    actor: User,
+    storage: KYCObjectStorage,
+    context: RequestContext,
+) -> OrganizationDocumentRead:
+    """Encrypt and store an organization's certificate, logo, or PAN card in Supabase."""
+    org = db.get(Organization, organization_id)
+    if org is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found.",
+        )
+
+    existing_doc = db.scalar(
+        select(OrganizationDocument).where(
+            OrganizationDocument.organization_id == org.id,
+            OrganizationDocument.document_kind == document_kind,
+        )
+    )
+    previous_object_key = existing_doc.object_key if existing_doc is not None else None
+
+    new_doc_id = uuid.uuid4()
+    try:
+        stored = storage.store_organization_document(
+            organization_id=org.id,
+            document_id=new_doc_id,
+            document_kind=document_kind,
+            uploaded_by_user_id=actor.id,
+            data=data,
+            content_type=content_type,
+            original_filename=original_filename,
+        )
+    except OverflowError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=str(exc),
+        ) from exc
+    except KYCStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Encrypted document storage is unavailable right now.",
+        ) from exc
+
+    try:
+        if existing_doc is not None:
+            db.delete(existing_doc)
+            db.flush()
+        db.add(stored)
+        record_audit_event(
+            db,
+            actor_user_id=actor.id,
+            entity_type="organization_document",
+            entity_id=stored.id,
+            action="ORGANIZATION_DOCUMENT_UPLOADED",
+            new_values={
+                "organization_id": str(org.id),
+                "document_kind": document_kind.value,
+                "content_type": stored.content_type,
+                "size_bytes": stored.size_bytes,
+            },
+            context=context,
+        )
+        db.commit()
+        db.refresh(stored)
+    except Exception:
+        db.rollback()
+        try:
+            storage.delete(stored.object_key)
+        except KYCStorageError:
+            pass
+        raise
+
+    if previous_object_key is not None:
+        try:
+            storage.delete(previous_object_key)
+        except KYCStorageError:
+            pass
+
+    return OrganizationDocumentRead.model_validate(stored)
+
+
+def download_organization_document(
+    db: Session,
+    *,
+    organization_id: uuid.UUID,
+    document_kind: OrganizationDocumentKind,
+    actor: User,
+    storage: KYCObjectStorage,
+    context: RequestContext,
+) -> tuple[bytes, OrganizationDocument]:
+    """Decrypt and retrieve an organization document with audit logging."""
+    org = db.get(Organization, organization_id)
+    if org is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found.",
+        )
+
+    doc = db.scalar(
+        select(OrganizationDocument).where(
+            OrganizationDocument.organization_id == org.id,
+            OrganizationDocument.document_kind == document_kind,
+        )
+    )
+    if doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No {document_kind.value} document uploaded for this organization.",
+        )
+
+    try:
+        plaintext = storage.retrieve_organization_document(doc)
+    except KYCStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not retrieve or decrypt the organization document.",
+        ) from exc
+
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        entity_type="organization_document",
+        entity_id=doc.id,
+        action="ORGANIZATION_DOCUMENT_ACCESSED",
+        new_values={
+            "organization_id": str(org.id),
+            "document_kind": document_kind.value,
+        },
+        context=context,
+    )
+    db.commit()
+    return plaintext, doc
