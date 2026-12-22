@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { apiClient } from "./api/client";
 import { AuditLogPage } from "./components/AuditLogPage";
-import { CausesEditorPage } from "./components/CausesEditorPage";
 import { DonationsPage } from "./components/DonationsPage";
 import { KycReviewPage } from "./components/KycReviewPage";
 import { LandingPage } from "./components/LandingPage";
@@ -63,7 +62,6 @@ export function App() {
       <main className="main">
         {currentSection === "overview" && <OverviewPage session={session} />}
         {currentSection === "kyc" && <KycReviewPage session={session} />}
-        {currentSection === "causes" && <CausesEditorPage session={session} />}
         {currentSection === "donations" && <DonationsPage session={session} />}
         {currentSection === "organizations" && <OrganizationsPage session={session} />}
         {currentSection === "users" && <UsersPage session={session} />}

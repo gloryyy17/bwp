@@ -10,7 +10,6 @@ export type AdminRole =
 export type NavSection =
   | "overview"
   | "kyc"
-  | "causes"
   | "donations"
   | "organizations"
   | "users"

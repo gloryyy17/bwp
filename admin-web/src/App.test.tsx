@@ -37,17 +37,16 @@ describe("Role-based sidebar", () => {
     expect(sections).toEqual(["overview", "kyc"]);
   });
 
-  it("restricts CONTENT_ADMIN to Overview and Causes", () => {
+  it("restricts CONTENT_ADMIN to Overview", () => {
     const sections = getPermittedSections(["CONTENT_ADMIN"]).map((s) => s.id);
-    expect(sections).toEqual(["overview", "causes"]);
+    expect(sections).toEqual(["overview"]);
   });
 
-  it("grants SUPER_ADMIN all 9 sections", () => {
+  it("grants SUPER_ADMIN all 8 sections without Causes", () => {
     const sections = getPermittedSections(["SUPER_ADMIN"]).map((s) => s.id);
     expect(sections).toEqual([
       "overview",
       "kyc",
-      "causes",
       "donations",
       "organizations",
       "users",
@@ -137,7 +136,7 @@ describe("Backend login and KYC review flow", () => {
     await waitFor(() => screen.getByRole("button", { name: "KYC Review" }));
     expect(screen.getByRole("button", { name: "Donors & Accounts" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Donations & Contributions" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Causes & Content" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Causes & Content" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "KYC Review" }));
     await waitFor(() => screen.getByRole("button", { name: "Review" }));
