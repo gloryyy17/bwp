@@ -22,7 +22,7 @@ from app.core.security import compute_webhook_signature, hash_password
 from app.main import app
 from app.models.access import OTPPurpose, Role, UserRole
 from app.models.audit import AuditEvent
-from app.models.kyc import KYCDocument, KYCSubmission
+from app.models.kyc import KYCDocument, KYCDocumentType, KYCSubmission
 from app.models.ledger import LedgerEntry
 from app.models.user import AccountStatus, KYCStatus, User
 from app.services.admin_bootstrap import create_initial_super_admin
@@ -264,84 +264,107 @@ def test_referrals_and_kyc_review_workflow(
     )
     assert dup_redeem.status_code == 409
 
-    # KYC submission + correction + resubmission + approval
-    sub_1 = api_client.post(
+    # Legacy metadata-only endpoint must not create incomplete SUBMITTED rows.
+    legacy_resp = api_client.post(
         "/api/v1/kyc/submissions",
         json={"document_type": "PAN", "document_reference": "kyc-vault/donor/pan-v1.enc"},
         headers=donor_headers,
     )
-    assert sub_1.status_code == 201
-    sub_1_id = sub_1.json()["id"]
+    assert legacy_resp.status_code == 410
+    assert "/api/v1/kyc/submissions/upload" in legacy_resp.json()["error"]["message"]
 
-    # Duplicate active submission rejected
-    sub_dup = api_client.post(
-        "/api/v1/kyc/submissions",
-        json={"document_type": "PAN", "document_reference": "kyc-vault/donor/pan-dup.enc"},
-        headers=donor_headers,
+    storage = KYCObjectStorage(
+        supabase_url="https://scwaolrnqowcuzjnebdt.supabase.co",
+        secret_key="sb_secret_synthetic-test-key",
+        encryption_key=b"\x33" * 32,
+        transport=_MemorySupabaseTransport(),
     )
-    assert sub_dup.status_code == 409
+    pdf_buf = BytesIO()
+    pdf_canvas = canvas.Canvas(pdf_buf)
+    pdf_canvas.drawString(72, 720, "Synthetic Workflow KYC Document")
+    pdf_canvas.save()
+    synthetic_pdf = pdf_buf.getvalue()
 
-    assert api_client.get("/api/v1/kyc/queue", headers=reviewer_headers).status_code == 403
-    assert api_client.get("/api/v1/kyc/queue", headers=admin_headers).status_code == 403
+    app.dependency_overrides[get_kyc_storage] = lambda: storage
+    try:
+        # KYC submission + correction + resubmission + approval
+        sub_1 = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            content=synthetic_pdf,
+            headers={**donor_headers, "Content-Type": "application/pdf"},
+        )
+        assert sub_1.status_code == 201
+        sub_1_id = sub_1.json()["id"]
 
-    queue = api_client.get("/api/v1/kyc/queue", headers=rev_headers)
-    assert queue.status_code == 200
-    assert len(queue.json()) == 1
-    assert queue.json()[0]["user_email"] == "donor@bwp.org"
+        # Duplicate active submission rejected
+        sub_dup = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            content=synthetic_pdf,
+            headers={**donor_headers, "Content-Type": "application/pdf"},
+        )
+        assert sub_dup.status_code == 409
 
-    reviewer_decision = api_client.post(
-        f"/api/v1/kyc/submissions/{sub_1_id}/review",
-        json={"action": "APPROVE", "remarks": "Not authorized"},
-        headers=reviewer_headers,
-    )
-    assert reviewer_decision.status_code == 403
+        assert api_client.get("/api/v1/kyc/queue", headers=reviewer_headers).status_code == 403
+        assert api_client.get("/api/v1/kyc/queue", headers=admin_headers).status_code == 403
 
-    review_detail = api_client.get(
-        f"/api/v1/kyc/submissions/{sub_1_id}",
-        headers=rev_headers,
-    )
-    assert review_detail.status_code == 200
-    assert review_detail.json()["document_reference"] == "LEGACY_REFERENCE_REDACTED"
-    assert review_detail.json()["user_full_name"] == "Donor"
+        queue = api_client.get("/api/v1/kyc/queue", headers=rev_headers)
+        assert queue.status_code == 200
+        assert len(queue.json()) == 1
+        assert queue.json()[0]["user_email"] == "donor@bwp.org"
 
-    corr = api_client.post(
-        f"/api/v1/kyc/submissions/{sub_1_id}/review",
-        json={"action": "REQUEST_CORRECTION", "remarks": "Image cropped"},
-        headers=rev_headers,
-    )
-    assert corr.status_code == 200
-    assert corr.json()["submission"]["status"] == "CORRECTION_REQUIRED"
+        reviewer_decision = api_client.post(
+            f"/api/v1/kyc/submissions/{sub_1_id}/review",
+            json={"action": "APPROVE", "remarks": "Not authorized"},
+            headers=reviewer_headers,
+        )
+        assert reviewer_decision.status_code == 403
 
-    # Legacy references are not proof of a securely stored document.
-    sub_2 = api_client.post(
-        "/api/v1/kyc/submissions",
-        json={"document_type": "PAN", "document_reference": "kyc-vault/donor/pan-v2.enc"},
-        headers=donor_headers,
-    )
-    assert sub_2.status_code == 201
-    sub_2_id = sub_2.json()["id"]
+        review_detail = api_client.get(
+            f"/api/v1/kyc/submissions/{sub_1_id}",
+            headers=rev_headers,
+        )
+        assert review_detail.status_code == 200
+        assert review_detail.json()["document_reference"] != "LEGACY_REFERENCE_REDACTED"
+        assert review_detail.json()["user_full_name"] == "Donor"
 
-    approve = api_client.post(
-        f"/api/v1/kyc/submissions/{sub_2_id}/review",
-        json={"action": "APPROVE", "remarks": "Verified"},
-        headers=rev_headers,
-    )
-    assert approve.status_code == 409
-    assert approve.json()["error"]["message"] == (
-        "A securely stored KYC document is required for approval."
-    )
+        corr = api_client.post(
+            f"/api/v1/kyc/submissions/{sub_1_id}/review",
+            json={"action": "REQUEST_CORRECTION", "remarks": "Image cropped"},
+            headers=rev_headers,
+        )
+        assert corr.status_code == 200
+        assert corr.json()["submission"]["status"] == "CORRECTION_REQUIRED"
 
-    kyc_status = api_client.get("/api/v1/kyc/status", headers=donor_headers)
-    assert kyc_status.status_code == 200
-    assert kyc_status.json()["kyc_status"] == "SUBMITTED"
+        sub_2 = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            content=synthetic_pdf,
+            headers={**donor_headers, "Content-Type": "application/pdf"},
+        )
+        assert sub_2.status_code == 201
+        sub_2_id = sub_2.json()["id"]
+
+        approve = api_client.post(
+            f"/api/v1/kyc/submissions/{sub_2_id}/review",
+            json={"action": "APPROVE", "remarks": "Verified"},
+            headers=rev_headers,
+        )
+        assert approve.status_code == 200
+        assert approve.json()["submission"]["status"] == "APPROVED"
+
+        kyc_status = api_client.get("/api/v1/kyc/status", headers=donor_headers)
+        assert kyc_status.status_code == 200
+        assert kyc_status.json()["kyc_status"] == "APPROVED"
+    finally:
+        app.dependency_overrides.pop(get_kyc_storage, None)
+        storage.close()
 
 
 def test_legacy_kyc_approval_is_rejected_after_locking_submission(
     api_client: TestClient,
     db_session: Session,
 ) -> None:
-    """Unverified legacy references cannot be approved, even after locking the row."""
-    _seed_user_with_roles(
+    """Unverified historical legacy rows cannot be approved, even after locking the row."""
+    applicant = _seed_user_with_roles(
         db_session, email="lock-applicant@bwp.org", full_name="Applicant", roles=("DONOR",)
     )
     _seed_user_with_roles(
@@ -350,16 +373,19 @@ def test_legacy_kyc_approval_is_rejected_after_locking_submission(
         full_name="Reviewer",
         roles=("SUPER_ADMIN",),
     )
-    applicant_headers = _login_headers(api_client, "lock-applicant@bwp.org")
     reviewer_headers = _login_headers(api_client, "lock-reviewer@bwp.org")
 
-    submission_response = api_client.post(
-        "/api/v1/kyc/submissions",
-        json={"document_type": "PAN", "document_reference": "opaque-reference-1"},
-        headers=applicant_headers,
+    legacy_submission = KYCSubmission(
+        user_id=applicant.id,
+        document_type=KYCDocumentType.PAN,
+        document_reference="opaque-reference-1",
+        status=KYCStatus.SUBMITTED,
     )
-    assert submission_response.status_code == 201
-    submission_id = submission_response.json()["id"]
+    applicant.kyc_status = KYCStatus.SUBMITTED
+    db_session.add(legacy_submission)
+    db_session.commit()
+    db_session.refresh(legacy_submission)
+    submission_id = str(legacy_submission.id)
 
     locked_queries: list[str] = []
 
@@ -382,6 +408,9 @@ def test_legacy_kyc_approval_is_rejected_after_locking_submission(
         event.remove(db_session, "do_orm_execute", capture_kyc_select)
 
     assert response.status_code == 409
+    assert response.json()["error"]["message"] == (
+        "A securely stored KYC document is required for approval."
+    )
     assert any("FOR UPDATE" in query for query in locked_queries)
 
 

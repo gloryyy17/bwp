@@ -6,27 +6,97 @@ interface KycReviewPageProps {
   session: AuthSession;
 }
 
+async function detectDocumentMimeType(blob: Blob): Promise<string> {
+  const normalized = (blob.type || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (
+    normalized === "application/pdf" ||
+    normalized === "image/jpeg" ||
+    normalized === "image/png"
+  ) {
+    return normalized;
+  }
+
+  if (typeof blob.slice === "function") {
+    try {
+      const header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+      if (
+        header.length >= 5 &&
+        header[0] === 0x25 &&
+        header[1] === 0x50 &&
+        header[2] === 0x44 &&
+        header[3] === 0x46 &&
+        header[4] === 0x2d
+      ) {
+        return "application/pdf";
+      }
+      if (header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+        return "image/jpeg";
+      }
+      if (
+        header.length >= 8 &&
+        header[0] === 0x89 &&
+        header[1] === 0x50 &&
+        header[2] === 0x4e &&
+        header[3] === 0x47 &&
+        header[4] === 0x0d &&
+        header[5] === 0x0a &&
+        header[6] === 0x1a &&
+        header[7] === 0x0a
+      ) {
+        return "image/png";
+      }
+    } catch {
+      // Keep reported MIME type if binary header inspection fails.
+    }
+  }
+
+  return normalized || "application/octet-stream";
+}
+
+function formatDocumentLoadError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Failed to load KYC document";
+  if (/no securely stored document/i.test(raw)) {
+    return `${raw} Ask the applicant to re-upload a PDF, JPEG, or PNG document from the BWP mobile app.`;
+  }
+  if (/unavailable|decrypt|storage/i.test(raw)) {
+    return `${raw} Document decryption or private storage failed. Retry or check backend storage configuration.`;
+  }
+  return raw;
+}
+
 export function KycReviewPage({ session }: KycReviewPageProps) {
   const [statusFilter, setStatusFilter] = useState<KycStatus>("SUBMITTED");
   const [search, setSearch] = useState("");
   const [queue, setQueue] = useState<KycQueueItem[]>([]);
   const [loadingQueue, setLoadingQueue] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const [selected, setSelected] = useState<KycReviewDetail | null>(null);
   const [remarks, setRemarks] = useState("");
   const [documentUrl, setDocumentUrl] = useState<string | null>(null);
+  const [documentMimeType, setDocumentMimeType] = useState<string>("");
   const [loadingDocument, setLoadingDocument] = useState(false);
+  const [documentError, setDocumentError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const clearPreview = useCallback(() => {
+    setDocumentUrl(null);
+    setDocumentMimeType("");
+    setDocumentError(null);
+  }, []);
+
   const loadQueue = useCallback(async () => {
     setLoadingQueue(true);
+    setQueueError(null);
     setError(null);
     try {
       const response = await apiClient.listKycQueue(session.accessToken, statusFilter);
       setQueue(response.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load KYC queue");
+      const msg = err instanceof Error ? err.message : "Failed to load KYC queue";
+      setQueueError(msg);
+      setError(msg);
     } finally {
       setLoadingQueue(false);
     }
@@ -48,13 +118,17 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
 
   useEffect(() => {
     if (!documentUrl) return;
-    return () => URL.revokeObjectURL(documentUrl);
+    return () => {
+      if (typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(documentUrl);
+      }
+    };
   }, [documentUrl]);
 
   async function openSubmission(submissionId: string) {
     setError(null);
     setMessage(null);
-    setDocumentUrl(null);
+    clearPreview();
     try {
       const detail = await apiClient.getKycReview(session.accessToken, submissionId);
       setSelected(detail);
@@ -67,15 +141,24 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
   async function loadDocument() {
     if (!selected) return;
     setError(null);
+    setDocumentError(null);
     setLoadingDocument(true);
     try {
-      const document = await apiClient.downloadKycDocument(
+      const rawDocument = await apiClient.downloadKycDocument(
         session.accessToken,
         selected.submission_id
       );
-      setDocumentUrl(URL.createObjectURL(document));
+      const detectedMime = await detectDocumentMimeType(rawDocument);
+      const previewBlob =
+        rawDocument.type === detectedMime || detectedMime === "application/octet-stream"
+          ? rawDocument
+          : new Blob([rawDocument], { type: detectedMime });
+      setDocumentMimeType(detectedMime);
+      setDocumentUrl(URL.createObjectURL(previewBlob));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load KYC document");
+      setDocumentUrl(null);
+      setDocumentMimeType("");
+      setDocumentError(formatDocumentLoadError(err));
     } finally {
       setLoadingDocument(false);
     }
@@ -92,7 +175,7 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
     try {
       await apiClient.decideKyc(session.accessToken, selected.submission_id, action, remarks.trim());
       setMessage(`KYC decision (${action}) saved for ${selected.user_full_name}.`);
-      setDocumentUrl(null);
+      clearPreview();
       setSelected(null);
       await loadQueue();
     } catch (err) {
@@ -102,12 +185,20 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
     }
   }
 
+  const isPdf = documentMimeType === "application/pdf";
+  const isImage = documentMimeType === "image/jpeg" || documentMimeType === "image/png";
+
   return (
     <div>
       <h1>KYC Verification Queue</h1>
       {error && (
-        <div className="error-banner" role="alert">
-          {error}
+        <div className="error-banner" role="alert" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <span>{error}</span>
+          {queueError && (
+            <button type="button" className="btn secondary" onClick={() => void loadQueue()}>
+              Retry Queue
+            </button>
+          )}
         </div>
       )}
       {message && (
@@ -209,20 +300,110 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
             <span className="badge">{selected.status}</span>
           </p>
           <p>Submitted: {new Date(selected.submitted_at).toLocaleString()}</p>
-          <button
-            type="button"
-            className="btn"
-            disabled={loadingDocument}
-            onClick={() => void loadDocument()}
-          >
-            {loadingDocument ? "Loading secure document..." : "Load protected document"}
-          </button>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={loadingDocument}
+              onClick={() => void loadDocument()}
+            >
+              {loadingDocument
+                ? "Loading secure document..."
+                : documentUrl
+                  ? "Reload protected document"
+                  : "Load protected document"}
+            </button>
+            {documentUrl && (
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={clearPreview}
+              >
+                Hide preview
+              </button>
+            )}
+          </div>
+
+          {documentError && (
+            <div
+              className="error-banner"
+              role="alert"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 14,
+              }}
+            >
+              <span>{documentError}</span>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={loadingDocument}
+                onClick={() => void loadDocument()}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {documentUrl && (
-            <p>
-              <a href={documentUrl} target="_blank" rel="noopener noreferrer">
-                Open document in a new tab
-              </a>
-            </p>
+            <div
+              style={{
+                border: "1px solid #d5e2f5",
+                borderRadius: 8,
+                padding: 12,
+                marginBottom: 14,
+                background: "#f8fafc",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 10,
+                }}
+              >
+                <strong>Protected Document Preview ({documentMimeType || "unknown"})</strong>
+                <a href={documentUrl} target="_blank" rel="noopener noreferrer">
+                  Open document in a new tab
+                </a>
+              </div>
+              {isPdf ? (
+                <iframe
+                  title="KYC PDF Preview"
+                  src={documentUrl}
+                  style={{
+                    width: "100%",
+                    height: 520,
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    background: "#ffffff",
+                  }}
+                />
+              ) : isImage ? (
+                <img
+                  src={documentUrl}
+                  alt={`KYC ${selected.document_type} preview`}
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: 520,
+                    objectFit: "contain",
+                    display: "block",
+                    borderRadius: 6,
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                  }}
+                />
+              ) : (
+                <p style={{ margin: 0 }}>
+                  Inline preview is unavailable for {documentMimeType || "this file type"}. Use the
+                  link above to open or download it.
+                </p>
+              )}
+            </div>
           )}
 
           <label htmlFor="kyc-remarks">Reviewer Remarks (required for Reject / Correction)</label>

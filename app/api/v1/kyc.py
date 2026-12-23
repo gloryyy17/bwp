@@ -22,7 +22,6 @@ from app.schemas.kyc import (
     KYCReviewDecisionResponse,
     KYCReviewEventRead,
     KYCStatusResponse,
-    KYCSubmissionCreate,
     KYCSubmissionRead,
     KYCSubmissionReviewRead,
 )
@@ -30,7 +29,6 @@ from app.services.audit import RequestContext, record_audit_event
 from app.services.kyc import (
     get_user_kyc_overview,
     review_kyc_submission,
-    submit_kyc_document,
     submit_kyc_document_file,
 )
 from app.services.kyc_storage import KYCObjectStorage, KYCStorageError, validate_document
@@ -223,25 +221,21 @@ def _admin_submission_read(db: Session, submission: KYCSubmission) -> KYCSubmiss
 
 @router.post(
     "/submissions",
-    response_model=KYCSubmissionRead,
-    status_code=status.HTTP_201_CREATED,
-    summary="Legacy: submit a KYC document reference without uploading file bytes",
+    status_code=status.HTTP_410_GONE,
+    deprecated=True,
+    summary="Retired: metadata-only KYC submissions are disabled",
 )
 def create_kyc_submission(
-    payload: KYCSubmissionCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    context: RequestContext = Depends(get_request_context),
-) -> KYCSubmissionRead:
-    """Submit a private KYC document reference and mark status as SUBMITTED."""
-    submission = submit_kyc_document(
-        db,
-        user=current_user,
-        document_type=payload.document_type,
-        document_reference=payload.document_reference,
-        context=context,
+    _: User = Depends(get_current_user),
+) -> None:
+    """Reject reference-only submissions so every new KYC submission includes encrypted bytes."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail=(
+            "Metadata-only KYC submissions are retired. Upload PDF, JPEG, or PNG "
+            "document bytes to POST /api/v1/kyc/submissions/upload."
+        ),
     )
-    return KYCSubmissionRead.model_validate(submission)
 
 
 @router.post(
