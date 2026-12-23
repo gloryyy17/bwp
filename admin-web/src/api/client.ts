@@ -22,6 +22,8 @@ import type {
   OrganizationDocumentItem,
   OrganizationDocumentKind,
   OrganizationItem,
+  OrganizationReviewPayload,
+  OrganizationStatus,
   OrganizationUpdatePayload,
   TransparencySummary,
   UtilizationReport,
@@ -546,16 +548,33 @@ export const apiClient = {
     token: string,
     search?: string,
     limit = 50,
-    offset = 0
+    offset = 0,
+    statusFilter?: OrganizationStatus | ""
   ): Promise<{ items: OrganizationItem[]; total: number }> {
     const params = new URLSearchParams();
     if (search && search.trim()) params.set("search", search.trim());
+    if (statusFilter) params.set("status", statusFilter);
     if (limit !== 50) params.set("limit", String(limit));
     if (offset > 0) params.set("offset", String(offset));
     const qs = params.toString() ? `?${params.toString()}` : "";
     return requestJson<{ items: OrganizationItem[]; total: number }>(
       `/admin/organizations${qs}`,
       {},
+      token
+    );
+  },
+
+  async reviewOrganization(
+    token: string,
+    organizationId: string,
+    payload: OrganizationReviewPayload
+  ): Promise<OrganizationItem> {
+    return requestJson<OrganizationItem>(
+      `/admin/organizations/${organizationId}/review`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
       token
     );
   },

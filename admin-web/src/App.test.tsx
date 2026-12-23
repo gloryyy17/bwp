@@ -539,7 +539,8 @@ describe("Organizations directory and review view", () => {
     Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrlSpy, configurable: true });
 
     let capturedPatchBody: Record<string, unknown> | null = null;
-    const orgsState = [
+    let capturedReviewBody: Record<string, unknown> | null = null;
+    const orgsState: Array<Record<string, unknown>> = [
       {
         id: "org-1",
         owner_user_id: "owner-1",
@@ -552,7 +553,11 @@ describe("Organizations directory and review view", () => {
         state: "Maharashtra",
         country: "India",
         pan_number: "AABCS1429B",
-        status: "ACTIVE",
+        status: "PENDING",
+        review_remarks: null,
+        reviewed_by: null,
+        reviewed_by_name: null,
+        reviewed_at: null,
         created_by_user_id: "owner-1",
         created_at: "2026-12-21T10:00:00Z",
         updated_at: "2026-12-21T11:00:00Z",
@@ -632,6 +637,21 @@ describe("Organizations directory and review view", () => {
           { status: 200 }
         );
       }
+      if (url.endsWith("/admin/organizations/org-1/review") && method === "POST") {
+        capturedReviewBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        const action = String(capturedReviewBody.action);
+        const nextStatus =
+          action === "APPROVE" ? "APPROVED" : action === "REJECT" ? "REJECTED" : "SUSPENDED";
+        orgsState[0] = {
+          ...orgsState[0],
+          status: nextStatus,
+          review_remarks: (capturedReviewBody.remarks as string | null) ?? null,
+          reviewed_by: "admin-1",
+          reviewed_by_name: "Synthetic Admin",
+          reviewed_at: "2026-12-22T09:00:00Z",
+        };
+        return new Response(JSON.stringify(orgsState[0]), { status: 200 });
+      }
       if (url.endsWith("/admin/organizations/org-1") && method === "PATCH") {
         capturedPatchBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         orgsState[0] = { ...orgsState[0], ...(capturedPatchBody as object) };
@@ -670,6 +690,28 @@ describe("Organizations directory and review view", () => {
     expect(screen.getByText("sangha-logo.png")).toBeTruthy();
     expect(screen.getByText("sangha-pan.jpg")).toBeTruthy();
     await waitFor(() => expect(createObjectUrlSpy).toHaveBeenCalledTimes(2));
+
+    // Reject without remarks triggers client validation
+    fireEvent.click(screen.getByRole("button", { name: "Reject Organization" }));
+    await waitFor(() =>
+      screen.getByText(/Remarks are required when rejecting or suspending an organization/i)
+    );
+
+    // Verification review decision -> APPROVE with remarks
+    fireEvent.change(screen.getByLabelText(/Verification Remarks/i), {
+      target: { value: "Verified trust certificate and PAN." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Approve Organization" }));
+    await waitFor(() =>
+      screen.getByText(/Organization "Sangha Seva Trust" marked as APPROVED/i)
+    );
+    expect(capturedReviewBody).toEqual({
+      action: "APPROVE",
+      remarks: "Verified trust certificate and PAN.",
+    });
+    expect(
+      screen.getAllByText("Verified trust certificate and PAN.").length
+    ).toBeGreaterThanOrEqual(2);
 
     // Moderation edit controls remain available
     fireEvent.change(screen.getByLabelText("City"), { target: { value: "Nagpur" } });

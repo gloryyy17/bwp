@@ -321,6 +321,11 @@ def test_apk_organization_self_registration_and_admin_visibility(
         assert "password_hash" not in reg_resp.text
 
         created = reg_resp.json()
+        assert created["status"] == "PENDING"
+        assert created["review_remarks"] is None
+        assert created["reviewed_by"] is None
+        assert created["reviewed_by_name"] is None
+        assert created["reviewed_at"] is None
         assert created["email"] == "apk@karuna.org"
         assert created["city"] == "Nagpur"
         assert created["state"] == "Maharashtra"
@@ -347,13 +352,18 @@ def test_apk_organization_self_registration_and_admin_visibility(
         )
         assert "ORGANIZATION" in role_names
 
-        # Owner can authenticate using email & password
+        # Owner can authenticate using email & password and inspect own pending status
         login_resp = api_client.post(
             "/api/v1/auth/login",
             json={"email": "apk@karuna.org", "password": raw_password},
         )
         assert login_resp.status_code == 200
         assert "access_token" in login_resp.json()
+        owner_headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
+        me_orgs = api_client.get("/api/v1/organizations/me", headers=owner_headers)
+        assert me_orgs.status_code == 200
+        assert me_orgs.json()["total"] == 1
+        assert me_orgs.json()["items"][0]["status"] == "PENDING"
 
         # Duplicate email is rejected with 409
         dup_resp = api_client.post(
@@ -377,13 +387,19 @@ def test_apk_organization_self_registration_and_admin_visibility(
             blob not in (cert_bytes, logo_bytes, pan_bytes) for blob in transport.objects.values()
         )
 
-        # Donor cannot access admin organizations endpoint
+        # Donor cannot access admin organizations endpoint or review endpoint
         donor_list = api_client.get("/api/v1/admin/organizations", headers=donor_headers)
         assert donor_list.status_code == 403
+        donor_review = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers=donor_headers,
+            json={"action": "APPROVE", "remarks": "Unauthorized"},
+        )
+        assert donor_review.status_code == 403
 
         # Admin sees the APK-registered org when searching by city
         admin_list = api_client.get(
-            "/api/v1/admin/organizations?search=Nagpur",
+            "/api/v1/admin/organizations?search=Nagpur&status=PENDING",
             headers=admin_headers,
         )
         assert admin_list.status_code == 200
@@ -392,10 +408,103 @@ def test_apk_organization_self_registration_and_admin_visibility(
         assert fetched["organization_name"] == "Karuna Welfare Society"
         assert fetched["city"] == "Nagpur"
         assert fetched["state"] == "Maharashtra"
+        assert fetched["status"] == "PENDING"
         assert fetched["owner_user_id"] == str(owner.id)
         assert len(fetched["documents"]) == 3
 
-        # Audit event never logs raw password
+        # Reject/Suspend without non-blank remarks returns 422
+        blank_reject = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers=admin_headers,
+            json={"action": "REJECT", "remarks": "   "},
+        )
+        assert blank_reject.status_code == 422
+
+        # Admin rejects with remarks; owner sees REJECTED + remarks on /organizations/me
+        reject_resp = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers=admin_headers,
+            json={"action": "REJECT", "remarks": "Certificate scan unreadable"},
+        )
+        assert reject_resp.status_code == 200
+        rejected = reject_resp.json()
+        assert rejected["status"] == "REJECTED"
+        assert rejected["review_remarks"] == "Certificate scan unreadable"
+        assert rejected["reviewed_by"] == str(admin.id)
+        assert rejected["reviewed_by_name"] == admin.full_name
+        assert rejected["reviewed_at"] is not None
+
+        me_after_reject = api_client.get("/api/v1/organizations/me", headers=owner_headers)
+        assert me_after_reject.status_code == 200
+        assert me_after_reject.json()["items"][0]["status"] == "REJECTED"
+        assert me_after_reject.json()["items"][0]["review_remarks"] == "Certificate scan unreadable"
+
+        # Admin approves organization; duplicate approve returns 409
+        approve_resp = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers=admin_headers,
+            json={"action": "APPROVE", "remarks": "Trust deed and PAN verified"},
+        )
+        assert approve_resp.status_code == 200
+        approved = approve_resp.json()
+        assert approved["status"] == "APPROVED"
+        assert approved["review_remarks"] == "Trust deed and PAN verified"
+        assert approved["reviewed_by"] == str(admin.id)
+
+        dup_approve = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers=admin_headers,
+            json={"action": "APPROVE", "remarks": "Repeated"},
+        )
+        assert dup_approve.status_code == 409
+
+        # Admin suspends approved organization with remarks
+        suspend_resp = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers=admin_headers,
+            json={"action": "SUSPEND", "remarks": "Annual compliance audit pending"},
+        )
+        assert suspend_resp.status_code == 200
+        assert suspend_resp.json()["status"] == "SUSPENDED"
+
+        filtered_suspended = api_client.get(
+            "/api/v1/admin/organizations?status=SUSPENDED",
+            headers=admin_headers,
+        )
+        assert filtered_suspended.status_code == 200
+        assert filtered_suspended.json()["total"] == 1
+
+        # Organization owner cannot review/approve their own organization even if granted ADMIN role
+        admin_role = db_session.scalar(select(Role).where(Role.name == "ADMIN"))
+        assert admin_role is not None
+        db_session.add(UserRole(user_id=owner.id, role_id=admin_role.id))
+        db_session.commit()
+        owner_admin_token = create_access_token(
+            user_id=owner.id,
+            roles=["ADMIN", "ORGANIZATION"],
+            settings=settings,
+        )
+        self_review = api_client.post(
+            f"/api/v1/admin/organizations/{created['id']}/review",
+            headers={"Authorization": f"Bearer {owner_admin_token}"},
+            json={"action": "APPROVE", "remarks": "Self approval attempt"},
+        )
+        assert self_review.status_code == 403
+
+        # Audit events recorded without logging raw password
+        review_actions = {
+            e.action
+            for e in db_session.scalars(
+                select(AuditEvent).where(AuditEvent.entity_type == "organization")
+            ).all()
+        }
+        assert {
+            "ORGANIZATION_REGISTERED",
+            "ORGANIZATION_REVIEW_REJECT",
+            "ORGANIZATION_REVIEW_APPROVE",
+            "ORGANIZATION_REVIEW_SUSPEND",
+        }.issubset(review_actions)
+
         reg_events = list(
             db_session.scalars(
                 select(AuditEvent).where(AuditEvent.action == "ORGANIZATION_REGISTERED")

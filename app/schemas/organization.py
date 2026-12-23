@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.core.security import MAX_BCRYPT_PASSWORD_BYTES
 from app.models.organization import OrganizationDocumentKind, OrganizationStatus
@@ -134,6 +135,32 @@ class OrganizationUpdateRequest(BaseModel):
         return _clean_optional_pan(value)
 
 
+class OrganizationReviewAction(StrEnum):
+    """Supported admin verification actions for registered organizations."""
+
+    APPROVE = "APPROVE"
+    REJECT = "REJECT"
+    SUSPEND = "SUSPEND"
+
+
+class OrganizationReviewRequest(BaseModel):
+    """Admin verification decision payload for a registered organization."""
+
+    action: OrganizationReviewAction
+    remarks: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_remarks(self) -> OrganizationReviewRequest:
+        cleaned = self.remarks.strip() if self.remarks is not None else ""
+        if self.action in (OrganizationReviewAction.REJECT, OrganizationReviewAction.SUSPEND):
+            if not cleaned:
+                raise ValueError(
+                    "remarks are required when rejecting or suspending an organization."
+                )
+        self.remarks = cleaned or None
+        return self
+
+
 class OrganizationDocumentRead(BaseModel):
     """Public-safe metadata for an organization attachment (certificate, logo, PAN card)."""
 
@@ -166,6 +193,10 @@ class OrganizationRead(BaseModel):
     country: str
     pan_number: str | None
     status: OrganizationStatus
+    review_remarks: str | None = None
+    reviewed_by: uuid.UUID | None = None
+    reviewed_by_name: str | None = None
+    reviewed_at: datetime | None = None
     created_by_user_id: uuid.UUID
     created_at: datetime
     updated_at: datetime

@@ -260,7 +260,9 @@ export interface AdminAuditEvent {
   created_at: string;
 }
 
-export type OrganizationStatus = "ACTIVE" | "SUSPENDED";
+export type OrganizationStatus = "PENDING" | "APPROVED" | "REJECTED" | "ACTIVE" | "SUSPENDED";
+
+export type OrganizationReviewAction = "APPROVE" | "REJECT" | "SUSPEND";
 
 export type OrganizationDocumentKind = "CERTIFICATE" | "LOGO" | "PAN_CARD";
 
@@ -288,6 +290,10 @@ export interface OrganizationItem {
   country: string;
   pan_number: string | null;
   status: OrganizationStatus;
+  review_remarks?: string | null;
+  reviewed_by?: string | null;
+  reviewed_by_name?: string | null;
+  reviewed_at?: string | null;
   created_by_user_id: string;
   created_at: string;
   updated_at: string;
@@ -305,6 +311,11 @@ export interface OrganizationUpdatePayload {
   country?: string;
   pan_number?: string | null;
   status?: OrganizationStatus;
+}
+
+export interface OrganizationReviewPayload {
+  action: OrganizationReviewAction;
+  remarks?: string | null;
 }
 
 export function formatPaiseToInr(paise: number): string {

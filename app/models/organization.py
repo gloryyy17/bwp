@@ -24,8 +24,11 @@ from app.core.database import Base
 
 
 class OrganizationStatus(StrEnum):
-    """Operational lifecycle states for registered organizations."""
+    """Verification and operational lifecycle states for registered organizations."""
 
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
     ACTIVE = "ACTIVE"
     SUSPENDED = "SUSPENDED"
 
@@ -49,6 +52,7 @@ class Organization(Base):
         Index("ix_organizations_state", "state"),
         Index("ix_organizations_country", "country"),
         Index("ix_organizations_status", "status"),
+        Index("ix_organizations_reviewed_by", "reviewed_by"),
         Index("ix_organizations_created_at", "created_at"),
     )
 
@@ -82,6 +86,13 @@ class Organization(Base):
         default=OrganizationStatus.ACTIVE,
         server_default=OrganizationStatus.ACTIVE.value,
     )
+    review_remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="RESTRICT"),

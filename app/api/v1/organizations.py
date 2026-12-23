@@ -19,11 +19,11 @@ from fastapi import (
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_request_context, require_roles
+from app.api.deps import get_current_user, get_request_context, require_roles
 from app.api.v1.kyc import get_kyc_storage
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.models.organization import OrganizationDocumentKind
+from app.models.organization import OrganizationDocumentKind, OrganizationStatus
 from app.models.user import User
 from app.schemas.organization import (
     OrganizationCreateRequest,
@@ -31,6 +31,7 @@ from app.schemas.organization import (
     OrganizationListRead,
     OrganizationRead,
     OrganizationRegisterRequest,
+    OrganizationReviewRequest,
     OrganizationUpdateRequest,
 )
 from app.services.audit import RequestContext
@@ -41,6 +42,7 @@ from app.services.organization import (
     get_organization_detail,
     list_organizations,
     register_organization_with_account,
+    review_organization,
     update_organization,
     upload_organization_document,
 )
@@ -91,9 +93,7 @@ async def register_organization(
             }
         )
     except ValidationError as exc:
-        invalid_fields = sorted(
-            {str(err.get("loc", ("field",))[-1]) for err in exc.errors()}
-        )
+        invalid_fields = sorted({str(err.get("loc", ("field",))[-1]) for err in exc.errors()})
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid registration fields: {', '.join(invalid_fields)}.",
@@ -137,6 +137,21 @@ async def register_organization(
     )
 
 
+@public_router.get(
+    "/me",
+    response_model=OrganizationListRead,
+    summary="List organizations registered by the authenticated account",
+)
+def get_my_organizations(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OrganizationListRead:
+    """Return verification status and review remarks for the caller's organizations."""
+    return list_organizations(db, owner_user_id=current_user.id, limit=limit, offset=offset)
+
+
 @router.get(
     "",
     response_model=OrganizationListRead,
@@ -146,11 +161,18 @@ def get_organizations(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     search: str | None = Query(default=None),
+    status_filter: OrganizationStatus | None = Query(default=None, alias="status"),
     _: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> OrganizationListRead:
     """Return registered organizations with document metadata for the Admin Dashboard."""
-    return list_organizations(db, search=search, limit=limit, offset=offset)
+    return list_organizations(
+        db,
+        search=search,
+        status_filter=status_filter,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(
@@ -181,6 +203,29 @@ def get_organization(
 ) -> OrganizationRead:
     """Return full details for one registered organization."""
     return get_organization_detail(db, organization_id)
+
+
+@router.post(
+    "/{organization_id}/review",
+    response_model=OrganizationRead,
+    summary="Approve, reject, or suspend a registered organization (Admin only)",
+)
+def post_organization_review(
+    organization_id: uuid.UUID,
+    payload: OrganizationReviewRequest,
+    actor: User = Depends(require_roles("SUPER_ADMIN", "ADMIN")),
+    db: Session = Depends(get_db),
+    context: RequestContext = Depends(get_request_context),
+) -> OrganizationRead:
+    """Apply verification decision, remarks, reviewer metadata, and audit trail."""
+    return review_organization(
+        db,
+        organization_id=organization_id,
+        reviewer=actor,
+        action=payload.action,
+        remarks=payload.remarks,
+        context=context,
+    )
 
 
 @router.patch(

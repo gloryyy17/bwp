@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
@@ -10,7 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.models.access import Role, UserRole
-from app.models.organization import Organization, OrganizationDocument, OrganizationDocumentKind
+from app.models.organization import (
+    Organization,
+    OrganizationDocument,
+    OrganizationDocumentKind,
+    OrganizationStatus,
+)
 from app.models.user import User
 from app.schemas.auth import RoleName
 from app.schemas.organization import (
@@ -19,15 +25,25 @@ from app.schemas.organization import (
     OrganizationListRead,
     OrganizationRead,
     OrganizationRegisterRequest,
+    OrganizationReviewAction,
     OrganizationUpdateRequest,
 )
 from app.services.audit import RequestContext, record_audit_event
 from app.services.kyc_storage import KYCObjectStorage, KYCStorageError, validate_document
 
 
+def _reviewer_names_map(db: Session, orgs: list[Organization]) -> dict[uuid.UUID, str]:
+    reviewer_ids = list({org.reviewed_by for org in orgs if org.reviewed_by is not None})
+    if not reviewer_ids:
+        return {}
+    rows = db.execute(select(User.id, User.full_name).where(User.id.in_(reviewer_ids))).all()
+    return {row[0]: row[1] for row in rows}
+
+
 def _to_org_read(
     org: Organization,
     documents: list[OrganizationDocument],
+    reviewer_names: dict[uuid.UUID, str] | None = None,
 ) -> OrganizationRead:
     return OrganizationRead(
         id=org.id,
@@ -42,6 +58,14 @@ def _to_org_read(
         country=org.country,
         pan_number=org.pan_number,
         status=org.status,
+        review_remarks=org.review_remarks,
+        reviewed_by=org.reviewed_by,
+        reviewed_by_name=(
+            reviewer_names.get(org.reviewed_by)
+            if reviewer_names is not None and org.reviewed_by is not None
+            else None
+        ),
+        reviewed_at=org.reviewed_at,
         created_by_user_id=org.created_by_user_id,
         created_at=org.created_at,
         updated_at=org.updated_at,
@@ -72,12 +96,22 @@ def list_organizations(
     db: Session,
     *,
     search: str | None = None,
+    status_filter: OrganizationStatus | None = None,
+    owner_user_id: uuid.UUID | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> OrganizationListRead:
-    """List registered organizations with optional search and batched document metadata."""
+    """List registered organizations with optional filters and batched document metadata."""
     stmt = select(Organization)
     count_stmt = select(func.count(Organization.id))
+
+    if status_filter is not None:
+        stmt = stmt.where(Organization.status == status_filter)
+        count_stmt = count_stmt.where(Organization.status == status_filter)
+
+    if owner_user_id is not None:
+        stmt = stmt.where(Organization.owner_user_id == owner_user_id)
+        count_stmt = count_stmt.where(Organization.owner_user_id == owner_user_id)
 
     term = search.strip().lower() if search else ""
     if term:
@@ -98,8 +132,9 @@ def list_organizations(
         db.scalars(stmt.order_by(Organization.created_at.desc()).offset(offset).limit(limit)).all()
     )
     docs_map = _documents_by_org(db, [org.id for org in orgs])
+    reviewer_names = _reviewer_names_map(db, orgs)
     return OrganizationListRead(
-        items=[_to_org_read(org, docs_map.get(org.id, [])) for org in orgs],
+        items=[_to_org_read(org, docs_map.get(org.id, []), reviewer_names) for org in orgs],
         total=db.scalar(count_stmt) or 0,
     )
 
@@ -113,7 +148,8 @@ def get_organization_detail(db: Session, organization_id: uuid.UUID) -> Organiza
             detail="Organization not found.",
         )
     docs = _documents_by_org(db, [org.id]).get(org.id, [])
-    return _to_org_read(org, docs)
+    reviewer_names = _reviewer_names_map(db, [org])
+    return _to_org_read(org, docs, reviewer_names)
 
 
 def create_organization(
@@ -254,6 +290,7 @@ def register_organization_with_account(
             state=payload.state,
             country=payload.country,
             pan_number=payload.pan_number,
+            status=OrganizationStatus.PENDING,
             created_by_user_id=user.id,
         )
         db.add(org)
@@ -412,7 +449,100 @@ def update_organization(
     db.commit()
     db.refresh(org)
     docs = _documents_by_org(db, [org.id]).get(org.id, [])
-    return _to_org_read(org, docs)
+    reviewer_names = _reviewer_names_map(db, [org])
+    return _to_org_read(org, docs, reviewer_names)
+
+
+_REVIEW_ACTION_TO_STATUS: dict[OrganizationReviewAction, OrganizationStatus] = {
+    OrganizationReviewAction.APPROVE: OrganizationStatus.APPROVED,
+    OrganizationReviewAction.REJECT: OrganizationStatus.REJECTED,
+    OrganizationReviewAction.SUSPEND: OrganizationStatus.SUSPENDED,
+}
+
+
+def review_organization(
+    db: Session,
+    *,
+    organization_id: uuid.UUID,
+    reviewer: User,
+    action: OrganizationReviewAction,
+    remarks: str | None,
+    context: RequestContext,
+) -> OrganizationRead:
+    """Apply an admin verification decision (APPROVE/REJECT/SUSPEND) with audit logging."""
+    org = db.scalar(
+        select(Organization)
+        .where(Organization.id == organization_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if org is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found.",
+        )
+    if org.owner_user_id == reviewer.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Reviewers cannot review their own organization registration.",
+        )
+
+    target_status = _REVIEW_ACTION_TO_STATUS[action]
+    if org.status == target_status:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Organization is already {target_status.value}.",
+        )
+
+    old_values = {
+        "status": org.status.value,
+        "review_remarks": org.review_remarks,
+        "reviewed_by": str(org.reviewed_by) if org.reviewed_by is not None else None,
+        "reviewed_at": org.reviewed_at.isoformat() if org.reviewed_at is not None else None,
+    }
+
+    org.status = target_status
+    org.review_remarks = remarks
+    org.reviewed_by = reviewer.id
+    org.reviewed_at = datetime.now(UTC)
+
+    if action == OrganizationReviewAction.APPROVE and org.owner_user_id is not None:
+        role = db.scalar(select(Role).where(Role.name == RoleName.ORGANIZATION.value))
+        if role is None:
+            role = Role(
+                name=RoleName.ORGANIZATION.value,
+                description=f"{RoleName.ORGANIZATION.value} platform role",
+            )
+            db.add(role)
+            db.flush()
+        has_role = db.scalar(
+            select(UserRole.id).where(
+                UserRole.user_id == org.owner_user_id,
+                UserRole.role_id == role.id,
+            )
+        )
+        if has_role is None:
+            db.add(UserRole(user_id=org.owner_user_id, role_id=role.id))
+
+    record_audit_event(
+        db,
+        actor_user_id=reviewer.id,
+        entity_type="organization",
+        entity_id=org.id,
+        action=f"ORGANIZATION_REVIEW_{action.value}",
+        old_values=old_values,
+        new_values={
+            "status": org.status.value,
+            "review_remarks": org.review_remarks,
+            "reviewed_by": str(reviewer.id),
+            "reviewed_at": org.reviewed_at.isoformat(),
+        },
+        context=context,
+    )
+    db.commit()
+    db.refresh(org)
+    docs = _documents_by_org(db, [org.id]).get(org.id, [])
+    return _to_org_read(org, docs, {reviewer.id: reviewer.full_name})
 
 
 def upload_organization_document(

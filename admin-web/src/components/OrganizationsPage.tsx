@@ -5,6 +5,7 @@ import type {
   OrganizationDocumentItem,
   OrganizationDocumentKind,
   OrganizationItem,
+  OrganizationReviewAction,
   OrganizationStatus,
 } from "../types";
 
@@ -67,6 +68,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<OrganizationStatus | "">("");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,8 +76,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // Selected organization edit state + authenticated image previews
-  const [editStatus, setEditStatus] = useState<OrganizationStatus>("ACTIVE");
+  // Selected organization verification review + moderation edit state
+  const [reviewRemarks, setReviewRemarks] = useState("");
+  const [editStatus, setEditStatus] = useState<OrganizationStatus>("PENDING");
   const [editPhone, setEditPhone] = useState("");
   const [editConcernedPerson, setEditConcernedPerson] = useState("");
   const [editAddress, setEditAddress] = useState("");
@@ -91,7 +94,13 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     setError(null);
     setLoading(true);
     try {
-      const res = await apiClient.listOrganizations(session.accessToken, search, PAGE_SIZE, offset);
+      const res = await apiClient.listOrganizations(
+        session.accessToken,
+        search,
+        PAGE_SIZE,
+        offset,
+        statusFilter
+      );
       setOrganizations(res.items);
       setTotal(res.total);
       setSelectedId((prev) => {
@@ -103,7 +112,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [session.accessToken, search, offset]);
+  }, [session.accessToken, search, offset, statusFilter]);
 
   useEffect(() => {
     void loadOrganizations();
@@ -119,6 +128,7 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     setEditState(selectedOrg.state ?? "");
     setEditCountry(selectedOrg.country);
     setEditPanNumber(selectedOrg.pan_number ?? "");
+    setReviewRemarks(selectedOrg.review_remarks ?? "");
   }, [selectedOrg]);
 
   // Build a stable cache key for previewable image documents belonging to the selected org
@@ -179,6 +189,32 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
       }
     };
   }, [session.accessToken, selectedOrg?.id, previewKey]);
+
+  async function handleReviewOrganization(action: OrganizationReviewAction) {
+    if (!selectedOrg) return;
+    const cleanedRemarks = reviewRemarks.trim();
+    if ((action === "REJECT" || action === "SUSPEND") && !cleanedRemarks) {
+      setError("Remarks are required when rejecting or suspending an organization.");
+      return;
+    }
+    setError(null);
+    setStatusMessage(null);
+    setBusy(true);
+    try {
+      const updated = await apiClient.reviewOrganization(session.accessToken, selectedOrg.id, {
+        action,
+        remarks: cleanedRemarks || null,
+      });
+      setStatusMessage(
+        `Organization "${updated.organization_name}" marked as ${updated.status}.`
+      );
+      await loadOrganizations();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to review organization");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleUpdateSelected(e: FormEvent) {
     e.preventDefault();
@@ -297,6 +333,25 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
               }}
               style={{ marginBottom: 0 }}
             />
+          </div>
+          <div className="col" style={{ maxWidth: 220 }}>
+            <label htmlFor="org-status-filter">Status Filter</label>
+            <select
+              id="org-status-filter"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as OrganizationStatus | "");
+                setOffset(0);
+              }}
+              style={{ marginBottom: 0 }}
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="SUSPENDED">SUSPENDED</option>
+              <option value="ACTIVE">ACTIVE</option>
+            </select>
           </div>
         </div>
 
@@ -475,6 +530,62 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
               <div className="org-meta-label">Updated At</div>
               <div className="org-meta-value">{formatTimestamp(selectedOrg.updated_at)}</div>
             </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Reviewed By</div>
+              <div className="org-meta-value">
+                {selectedOrg.reviewed_by_name || selectedOrg.reviewed_by || "—"}
+              </div>
+            </div>
+            <div className="org-meta-item">
+              <div className="org-meta-label">Reviewed At</div>
+              <div className="org-meta-value">{formatTimestamp(selectedOrg.reviewed_at)}</div>
+            </div>
+            <div className="org-meta-item org-meta-wide">
+              <div className="org-meta-label">Review Remarks</div>
+              <div className="org-meta-value">{selectedOrg.review_remarks || "—"}</div>
+            </div>
+          </div>
+
+          <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "18px 0" }} />
+
+          <h4 style={{ marginTop: 0 }}>Verification Review Decision</h4>
+          <div>
+            <label htmlFor="org-review-remarks">
+              Verification Remarks (required for Reject / Suspend)
+            </label>
+            <textarea
+              id="org-review-remarks"
+              rows={2}
+              value={reviewRemarks}
+              onChange={(e) => setReviewRemarks(e.target.value)}
+              placeholder="Enter verification notes, approval comments, or rejection/suspension reason..."
+            />
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+            <button
+              type="button"
+              className="btn success"
+              disabled={busy || selectedOrg.status === "APPROVED"}
+              onClick={() => void handleReviewOrganization("APPROVE")}
+            >
+              Approve Organization
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy || selectedOrg.status === "REJECTED"}
+              onClick={() => void handleReviewOrganization("REJECT")}
+            >
+              Reject Organization
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={busy || selectedOrg.status === "SUSPENDED"}
+              onClick={() => void handleReviewOrganization("SUSPEND")}
+            >
+              Suspend Organization
+            </button>
           </div>
 
           <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "18px 0" }} />
@@ -543,6 +654,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value as OrganizationStatus)}
                 >
+                  <option value="PENDING">PENDING</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="REJECTED">REJECTED</option>
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="SUSPENDED">SUSPENDED</option>
                 </select>
