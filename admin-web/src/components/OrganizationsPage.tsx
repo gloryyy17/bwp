@@ -29,9 +29,17 @@ function findDoc(
   return org.documents.find((d) => d.document_kind === kind);
 }
 
-function isPreviewableImage(doc: OrganizationDocumentItem | undefined, kind: OrganizationDocumentKind): boolean {
+function isPreviewableDocument(
+  doc: OrganizationDocumentItem | undefined,
+  kind: OrganizationDocumentKind
+): boolean {
   if (!doc) return false;
-  return kind === "LOGO" || doc.content_type.toLowerCase().startsWith("image/");
+  const mime = doc.content_type.toLowerCase();
+  return kind === "LOGO" || mime.startsWith("image/") || mime === "application/pdf";
+}
+
+function isPdfDocument(doc: OrganizationDocumentItem | undefined): boolean {
+  return (doc?.content_type ?? "").toLowerCase() === "application/pdf";
 }
 
 function formatFileSize(bytes: number): string {
@@ -131,17 +139,17 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
     setReviewRemarks(selectedOrg.review_remarks ?? "");
   }, [selectedOrg]);
 
-  // Build a stable cache key for previewable image documents belonging to the selected org
+  // Build a stable cache key for previewable documents belonging to the selected org
   const previewKey = selectedOrg
     ? DOCUMENT_KINDS.map((kind) => {
         const doc = findDoc(selectedOrg, kind);
-        return isPreviewableImage(doc, kind) && doc ? `${kind}:${doc.id}:${doc.updated_at}` : "";
+        return isPreviewableDocument(doc, kind) && doc ? `${kind}:${doc.id}:${doc.updated_at}` : "";
       })
         .filter(Boolean)
         .join("|")
     : "";
 
-  // Load authenticated blob previews for LOGO and image PAN_CARD / CERTIFICATE with cleanup
+  // Load authenticated blob previews for LOGO, images, and PDF certificates with cleanup
   useEffect(() => {
     let active = true;
     const createdUrls: string[] = [];
@@ -151,7 +159,9 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
       return undefined;
     }
 
-    const targets = DOCUMENT_KINDS.filter((kind) => isPreviewableImage(findDoc(selectedOrg, kind), kind));
+    const targets = DOCUMENT_KINDS.filter((kind) =>
+      isPreviewableDocument(findDoc(selectedOrg, kind), kind)
+    );
 
     Promise.all(
       targets.map(async (kind) => {
@@ -697,13 +707,21 @@ export function OrganizationsPage({ session }: OrganizationsPageProps) {
                     </span>
                   </div>
 
-                  {previewUrl && (
-                    <img
-                      src={previewUrl}
-                      alt={`${selectedOrg.organization_name} ${KIND_LABELS[kind]} preview`}
-                      className="org-doc-preview"
-                    />
-                  )}
+                  {previewUrl &&
+                    (isPdfDocument(doc) ? (
+                      <iframe
+                        src={previewUrl}
+                        title={`${selectedOrg.organization_name} ${KIND_LABELS[kind]} PDF preview`}
+                        className="org-doc-preview"
+                        style={{ height: 220, background: "#ffffff" }}
+                      />
+                    ) : (
+                      <img
+                        src={previewUrl}
+                        alt={`${selectedOrg.organization_name} ${KIND_LABELS[kind]} preview`}
+                        className="org-doc-preview"
+                      />
+                    ))}
 
                   {doc ? (
                     <dl className="org-doc-meta">

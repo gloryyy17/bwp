@@ -622,6 +622,12 @@ describe("Organizations directory and review view", () => {
           { status: 200 }
         );
       }
+      if (url.includes("/documents/CERTIFICATE")) {
+        return new Response(new Uint8Array([37, 80, 68, 70]), {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
       if (url.includes("/documents/LOGO") || url.includes("/documents/PAN_CARD")) {
         return new Response(new Uint8Array([137, 80, 78, 71]), {
           status: 200,
@@ -689,7 +695,8 @@ describe("Organizations directory and review view", () => {
     expect(screen.getByText("application/pdf")).toBeTruthy();
     expect(screen.getByText("sangha-logo.png")).toBeTruthy();
     expect(screen.getByText("sangha-pan.jpg")).toBeTruthy();
-    await waitFor(() => expect(createObjectUrlSpy).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(createObjectUrlSpy).toHaveBeenCalledTimes(3));
+    expect(screen.getByTitle(/Certificate of Organization PDF preview/i)).toBeTruthy();
 
     // Reject without remarks triggers client validation
     fireEvent.click(screen.getByRole("button", { name: "Reject Organization" }));
