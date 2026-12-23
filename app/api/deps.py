@@ -6,8 +6,9 @@ from collections.abc import Callable
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
-from sqlalchemy import select
+from sqlalchemy import and_, exists, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
@@ -34,6 +35,30 @@ def get_user_roles(db: Session, user_id: uuid.UUID) -> list[str]:
     return sorted({name.upper() for name in db.scalars(stmt).all()})
 
 
+_NON_ORG_ROLES = ("DONOR", "ADMIN", "SUPER_ADMIN", "FINANCE_ADMIN")
+
+
+def is_organization_only_user(db: Session, user_id: uuid.UUID) -> bool:
+    """Return True when the user holds ORGANIZATION without donor/admin roles."""
+    roles = set(get_user_roles(db, user_id))
+    return "ORGANIZATION" in roles and not bool(roles & set(_NON_ORG_ROLES))
+
+
+def exclude_organization_only_users_clause() -> ColumnElement[bool]:
+    """SQL predicate excluding ORGANIZATION-only accounts from donor/KYC queries."""
+    has_org_role = exists(
+        select(UserRole.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == User.id, Role.name == "ORGANIZATION")
+    )
+    has_donor_or_admin_role = exists(
+        select(UserRole.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == User.id, Role.name.in_(_NON_ORG_ROLES))
+    )
+    return ~and_(has_org_role, ~has_donor_or_admin_role)
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
@@ -58,7 +83,7 @@ def get_current_user(
         ) from exc
 
     user = db.get(User, user_id)
-    if user is None or user.account_status != AccountStatus.ACTIVE:
+    if user is None or user.is_archived or user.account_status != AccountStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is inactive or unavailable.",
@@ -82,7 +107,7 @@ def get_optional_user(
         return None
 
     user = db.get(User, user_id)
-    if user is None or user.account_status != AccountStatus.ACTIVE:
+    if user is None or user.is_archived or user.account_status != AccountStatus.ACTIVE:
         return None
     return user
 

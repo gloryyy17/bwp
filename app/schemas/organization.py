@@ -208,3 +208,23 @@ class OrganizationListRead(BaseModel):
 
     items: list[OrganizationRead]
     total: int
+
+
+class PublicOrganizationRead(BaseModel):
+    """Non-PII public summary of an approved/active welfare organization for mobile discovery."""
+
+    id: uuid.UUID
+    organization_name: str
+    city: str | None = None
+    state: str | None = None
+    country: str
+    status: OrganizationStatus
+    has_logo: bool = False
+    created_at: datetime
+
+
+class PublicOrganizationListRead(BaseModel):
+    """List of publicly visible approved organizations."""
+
+    items: list[PublicOrganizationRead]
+    total: int

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.deps import is_organization_only_user
 from app.core.security import utc_now
 from app.models.kyc import (
     KYCDocument,
@@ -109,6 +110,11 @@ def submit_kyc_document_file(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="KYC applicant not found.",
+        )
+    if is_organization_only_user(db, locked_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organizations are verified through Organization Review, not Donor KYC.",
         )
     _ensure_kyc_can_be_submitted(db, locked_user)
 
@@ -257,6 +263,11 @@ def review_kyc_submission(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Applicant user not found.",
+        )
+    if is_organization_only_user(db, applicant.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organizations are verified through Organization Review, not Donor KYC.",
         )
 
     old_status = submission.status

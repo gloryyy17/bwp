@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_request_context, get_user_roles, require_roles
+from app.api.deps import (
+    exclude_organization_only_users_clause,
+    get_request_context,
+    get_user_roles,
+    require_roles,
+)
 from app.core.database import get_db
 from app.models.audit import AuditEvent
 from app.models.cause import Cause, CauseStatus, UtilizationReport, UtilizationReportStatus
@@ -158,9 +163,13 @@ def list_admin_users(
     _: User = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AdminUserListRead:
-    """Return user accounts with their assigned roles and optional search filter."""
-    stmt = select(User)
-    count_stmt = select(func.count(User.id))
+    """Return active donor/admin user accounts with optional search filter."""
+    visibility_filter = (
+        User.is_archived.is_(False),
+        exclude_organization_only_users_clause(),
+    )
+    stmt = select(User).where(*visibility_filter)
+    count_stmt = select(func.count(User.id)).where(*visibility_filter)
     term = search.strip().lower() if search else ""
     if term:
         pattern = f"%{term}%"

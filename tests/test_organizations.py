@@ -474,6 +474,20 @@ def test_apk_organization_self_registration_and_admin_visibility(
         assert filtered_suspended.status_code == 200
         assert filtered_suspended.json()["total"] == 1
 
+        # Organization-only account must NOT appear in Donors & Accounts or Donor KYC
+        users_list = api_client.get("/api/v1/admin/users", headers=admin_headers)
+        assert users_list.status_code == 200
+        listed_emails = {u["email"] for u in users_list.json()["items"]}
+        assert "apk@karuna.org" not in listed_emails
+        assert "apk-donor@bwp.org" in listed_emails
+
+        org_kyc_attempt = api_client.post(
+            "/api/v1/kyc/submissions/upload?document_type=PAN",
+            headers=owner_headers,
+            files={"file": ("cert.pdf", cert_bytes, "application/pdf")},
+        )
+        assert org_kyc_attempt.status_code == 403
+
         # Organization owner cannot review/approve their own organization even if granted ADMIN role
         admin_role = db_session.scalar(select(Role).where(Role.name == "ADMIN"))
         assert admin_role is not None
@@ -512,6 +526,97 @@ def test_apk_organization_self_registration_and_admin_visibility(
         )
         assert len(reg_events) == 1
         assert raw_password not in str(reg_events[0].new_values)
+
+        # Archiving a donor hides them from /admin/users and blocks login
+        donor.is_archived = True
+        db_session.commit()
+        users_after_archive = api_client.get("/api/v1/admin/users", headers=admin_headers)
+        assert "apk-donor@bwp.org" not in {
+            u["email"] for u in users_after_archive.json()["items"]
+        }
+        archived_login = api_client.post(
+            "/api/v1/auth/login",
+            json={"email": "apk-donor@bwp.org", "password": "StrongPassword123!"},
+        )
+        assert archived_login.status_code == 403
+
+        # Public organizations endpoint returns only APPROVED/ACTIVE orgs without PII
+        pub_before = api_client.get("/api/v1/organizations/public")
+        assert pub_before.status_code == 200
+        assert pub_before.json()["total"] == 0
+        assert (
+            api_client.get(f"/api/v1/organizations/public/{created['id']}/logo").status_code
+            == 404
+        )
+    finally:
+        app.dependency_overrides.pop(get_kyc_storage, None)
+        storage.close()
+
+
+def test_public_organizations_shows_only_approved_without_pii(
+    api_client: TestClient,
+    db_session: Session,
+) -> None:
+    """Public organizations API exposes approved/active organizations without PII."""
+    admin = _seed_user(db_session, email="pub-admin@bwp.org", role_name="ADMIN")
+    admin_token = create_access_token(
+        user_id=admin.id, roles=["ADMIN"], settings=get_settings()
+    )
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    transport = _MemorySupabaseTransport()
+    storage = KYCObjectStorage(
+        supabase_url="https://scwaolrnqowcuzjnebdt.supabase.co",
+        secret_key="sb_secret_synthetic-test-key",
+        encryption_key=secrets.token_bytes(32),
+        transport=transport,
+    )
+    app.dependency_overrides[get_kyc_storage] = lambda: storage
+    logo_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
+
+    try:
+        reg = api_client.post(
+            "/api/v1/organizations/register",
+            data={
+                "organization_name": "Tars Technology",
+                "email": "pub-tars@example.com",
+                "phone": "+919865327419",
+                "concerned_person": "Gayatri",
+                "password": "StrongOrgPassword!99",
+                "address": "Tars Technology Road",
+                "city": "Nagpur",
+                "state": "Maharashtra",
+                "country": "India",
+                "pan_number": "ABHE257J",
+            },
+            files={"logo": ("logo.png", logo_bytes, "image/png")},
+        )
+        assert reg.status_code == 201
+        org_id = reg.json()["id"]
+
+        assert api_client.get("/api/v1/organizations/public").json()["total"] == 0
+
+        approve = api_client.post(
+            f"/api/v1/admin/organizations/{org_id}/review",
+            headers=admin_headers,
+            json={"action": "APPROVE", "remarks": "Verified"},
+        )
+        assert approve.status_code == 200
+
+        pub = api_client.get("/api/v1/organizations/public")
+        assert pub.status_code == 200
+        body = pub.json()
+        assert body["total"] == 1
+        item = body["items"][0]
+        assert item["organization_name"] == "Tars Technology"
+        assert item["city"] == "Nagpur"
+        assert item["has_logo"] is True
+        assert "email" not in item
+        assert "phone" not in item
+        assert "pan_number" not in item
+
+        logo_res = api_client.get(f"/api/v1/organizations/public/{org_id}/logo")
+        assert logo_res.status_code == 200
+        assert logo_res.content == logo_bytes
     finally:
         app.dependency_overrides.pop(get_kyc_storage, None)
         storage.close()

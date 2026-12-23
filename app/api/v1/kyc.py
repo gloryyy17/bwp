@@ -11,7 +11,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from app.api.deps import get_current_user, get_request_context, get_user_roles, require_roles
+from app.api.deps import (
+    exclude_organization_only_users_clause,
+    get_current_user,
+    get_request_context,
+    get_user_roles,
+    require_roles,
+)
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.models.kyc import KYCDocument, KYCDocumentType, KYCReviewEvent, KYCSubmission
@@ -361,7 +367,11 @@ def get_kyc_review_queue(
     rows = db.execute(
         select(KYCSubmission, User)
         .join(User, User.id == KYCSubmission.user_id)
-        .where(KYCSubmission.status == status_filter)
+        .where(
+            KYCSubmission.status == status_filter,
+            User.is_archived.is_(False),
+            exclude_organization_only_users_clause(),
+        )
         .order_by(KYCSubmission.submitted_at.desc())
         .offset(offset)
         .limit(limit)

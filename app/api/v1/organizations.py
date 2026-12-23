@@ -33,14 +33,17 @@ from app.schemas.organization import (
     OrganizationRegisterRequest,
     OrganizationReviewRequest,
     OrganizationUpdateRequest,
+    PublicOrganizationListRead,
 )
 from app.services.audit import RequestContext
 from app.services.kyc_storage import KYCObjectStorage
 from app.services.organization import (
     create_organization,
     download_organization_document,
+    download_public_organization_logo,
     get_organization_detail,
     list_organizations,
+    list_public_organizations,
     register_organization_with_account,
     review_organization,
     update_organization,
@@ -150,6 +153,45 @@ def get_my_organizations(
 ) -> OrganizationListRead:
     """Return verification status and review remarks for the caller's organizations."""
     return list_organizations(db, owner_user_id=current_user.id, limit=limit, offset=offset)
+
+
+@public_router.get(
+    "/public",
+    response_model=PublicOrganizationListRead,
+    summary="List approved/active organizations for public APK display (non-PII)",
+)
+def get_public_organizations(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> PublicOrganizationListRead:
+    """Return approved and active organizations without exposing PII or private docs."""
+    return list_public_organizations(db, limit=limit, offset=offset)
+
+
+@public_router.get(
+    "/public/{organization_id}/logo",
+    summary="Fetch public logo image for an approved/active organization",
+)
+def get_public_organization_logo(
+    organization_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    storage: KYCObjectStorage = Depends(get_kyc_storage),
+) -> Response:
+    """Serve decrypted organization logo only when the organization is approved/active."""
+    plaintext, doc = download_public_organization_logo(
+        db,
+        organization_id=organization_id,
+        storage=storage,
+    )
+    return Response(
+        content=plaintext,
+        media_type=doc.content_type,
+        headers={
+            "Cache-Control": "public, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(

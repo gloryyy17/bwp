@@ -60,6 +60,10 @@ export function UsersPage({ session }: UsersPageProps) {
   return (
     <div>
       <h1>Donors &amp; Accounts</h1>
+      <p style={{ marginTop: 0, marginBottom: 14, color: "var(--text-muted)", fontSize: 13.5 }}>
+        Active donors and admin accounts only. Registered organizations appear in the Organizations
+        section.
+      </p>
       {error && (
         <div className="error-banner" role="alert">
           {error}

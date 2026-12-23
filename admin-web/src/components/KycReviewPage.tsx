@@ -191,6 +191,10 @@ export function KycReviewPage({ session }: KycReviewPageProps) {
   return (
     <div>
       <h1>KYC Verification Queue</h1>
+      <p style={{ marginTop: 0, marginBottom: 14, color: "var(--text-muted)", fontSize: 13.5 }}>
+        Donor KYC verification only — organization verification and approvals are managed in
+        Registered Organizations.
+      </p>
       {error && (
         <div className="error-banner" role="alert" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <span>{error}</span>

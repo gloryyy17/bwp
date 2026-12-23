@@ -199,7 +199,7 @@ def login_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
-    if user.account_status != AccountStatus.ACTIVE:
+    if user.is_archived or user.account_status != AccountStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is suspended.",

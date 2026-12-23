@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, Index, String, Uuid, func
+from sqlalchemy import Boolean, DateTime, Enum, Index, String, Uuid, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -34,6 +34,7 @@ class User(Base):
     __table_args__ = (
         Index("ix_users_kyc_status", "kyc_status"),
         Index("ix_users_account_status", "account_status"),
+        Index("ix_users_is_archived", "is_archived"),
         Index("ix_users_created_at", "created_at"),
     )
 
@@ -61,6 +62,12 @@ class User(Base):
         nullable=False,
         default=AccountStatus.ACTIVE,
         server_default=AccountStatus.ACTIVE.value,
+    )
+    is_archived: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

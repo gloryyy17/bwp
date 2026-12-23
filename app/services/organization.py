@@ -27,6 +27,8 @@ from app.schemas.organization import (
     OrganizationRegisterRequest,
     OrganizationReviewAction,
     OrganizationUpdateRequest,
+    PublicOrganizationListRead,
+    PublicOrganizationRead,
 )
 from app.services.audit import RequestContext, record_audit_event
 from app.services.kyc_storage import KYCObjectStorage, KYCStorageError, validate_document
@@ -150,6 +152,95 @@ def get_organization_detail(db: Session, organization_id: uuid.UUID) -> Organiza
     docs = _documents_by_org(db, [org.id]).get(org.id, [])
     reviewer_names = _reviewer_names_map(db, [org])
     return _to_org_read(org, docs, reviewer_names)
+
+
+_PUBLIC_ORG_STATUSES = (OrganizationStatus.APPROVED, OrganizationStatus.ACTIVE)
+
+
+def list_public_organizations(
+    db: Session,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+) -> PublicOrganizationListRead:
+    """Return approved/active organizations with non-PII summary fields."""
+    stmt = (
+        select(Organization)
+        .where(Organization.status.in_(_PUBLIC_ORG_STATUSES))
+        .order_by(Organization.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    total = (
+        db.scalar(
+            select(func.count(Organization.id)).where(
+                Organization.status.in_(_PUBLIC_ORG_STATUSES)
+            )
+        )
+        or 0
+    )
+    orgs = list(db.scalars(stmt).all())
+    org_ids = [org.id for org in orgs]
+    logo_org_ids: set[uuid.UUID] = set()
+    if org_ids:
+        logo_org_ids = set(
+            db.scalars(
+                select(OrganizationDocument.organization_id).where(
+                    OrganizationDocument.organization_id.in_(org_ids),
+                    OrganizationDocument.document_kind == OrganizationDocumentKind.LOGO,
+                )
+            ).all()
+        )
+    return PublicOrganizationListRead(
+        items=[
+            PublicOrganizationRead(
+                id=org.id,
+                organization_name=org.organization_name,
+                city=org.city,
+                state=org.state,
+                country=org.country,
+                status=org.status,
+                has_logo=org.id in logo_org_ids,
+                created_at=org.created_at,
+            )
+            for org in orgs
+        ],
+        total=total,
+    )
+
+
+def download_public_organization_logo(
+    db: Session,
+    *,
+    organization_id: uuid.UUID,
+    storage: KYCObjectStorage,
+) -> tuple[bytes, OrganizationDocument]:
+    """Return decrypted logo bytes strictly for an approved or active organization."""
+    org = db.get(Organization, organization_id)
+    if org is None or org.status not in _PUBLIC_ORG_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization logo not found.",
+        )
+    doc = db.scalar(
+        select(OrganizationDocument).where(
+            OrganizationDocument.organization_id == org.id,
+            OrganizationDocument.document_kind == OrganizationDocumentKind.LOGO,
+        )
+    )
+    if doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization logo not found.",
+        )
+    try:
+        plaintext = storage.retrieve_organization_document(doc)
+    except KYCStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Encrypted document storage is unavailable right now.",
+        ) from exc
+    return plaintext, doc
 
 
 def create_organization(
