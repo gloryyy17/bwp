@@ -63,6 +63,14 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
 
           <div className="bwp-nav-actions">
             <a
+              href="https://bwp-admin-web.onrender.com/"
+              className="bwp-nav-login"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Admin Login
+            </a>
+            <a
               href="/donate"
               className="bwp-btn bwp-btn-primary bwp-donate-cta"
               onClick={(e) => {
@@ -104,6 +112,14 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                 {item.label}
               </a>
             ))}
+            <a
+              href="https://bwp-admin-web.onrender.com/"
+              className="bwp-mobile-link"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Admin Login
+            </a>
             <a
               href="/donate"
               className="bwp-btn bwp-btn-primary bwp-mobile-donate"

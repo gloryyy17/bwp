@@ -329,6 +329,22 @@
   flex-shrink: 0;
 }
 
+.bwp-nav-login {
+  padding: 8px 14px;
+  border-radius: 9999px;
+  color: var(--bwp-text);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.86rem;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.bwp-nav-login:hover {
+  background-color: var(--bwp-light-blue);
+  color: var(--bwp-navy);
+}
+
 .bwp-donate-cta {
   padding: 10px 22px;
   font-size: 0.86rem;
@@ -1881,7 +1897,8 @@
     height: 44px;
   }
 
-  .bwp-donate-cta {
+  .bwp-donate-cta,
+  .bwp-nav-login {
     display: none;
   }
 

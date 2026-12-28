@@ -91,6 +91,15 @@ export function Footer({ onNavigate }: FooterProps) {
                   Fund Transparency
                 </a>
               </li>
+              <li>
+                <a
+                  href="https://bwp-admin-web.onrender.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Admin Dashboard Login
+                </a>
+              </li>
             </ul>
           </div>
 

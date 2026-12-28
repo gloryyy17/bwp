@@ -17,7 +17,8 @@ describe("BWP Public Website (Figma Design)", () => {
 
     render(<PublicWebsite />);
 
-    expect(screen.queryByRole("button", { name: "Admin Log In" })).toBeNull();
+    const adminLink = screen.getByRole("link", { name: "Admin Login" });
+    expect(adminLink.getAttribute("href")).toBe("https://bwp-admin-web.onrender.com/");
     expect(screen.getByText("Together, We Can Build a Better Tomorrow.")).toBeTruthy();
     expect(screen.getByText("Creating Change Through Collective Action.")).toBeTruthy();
     expect(screen.getByText("Our Six Development Sectors")).toBeTruthy();
