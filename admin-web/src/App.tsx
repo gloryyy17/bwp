@@ -15,7 +15,7 @@ import type { AuthSession, NavSection } from "./types";
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [showLogin, setShowLogin] = useState(false);
+  const [showLogin, setShowLogin] = useState(true);
   const [activeSection, setActiveSection] = useState<NavSection>("overview");
 
   async function handleLogout() {
